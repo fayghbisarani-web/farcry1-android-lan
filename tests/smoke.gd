@@ -52,12 +52,10 @@ func run() -> void:
 		await physics_frame
 		require(game.players.size()==1,"training player count")
 		var p=game.players[1]
-		p.position=Vector3(0,0.05,-5)
-		p.aim_yaw=0
-		p.pitch=0
 		await physics_frame
 		await physics_frame
 		game.shoot(p)
+		require(p.position.z>game.targets[2].position.z and is_zero_approx(p.aim_yaw),"start facing targets")
 		require(p.ammo==23,"ammo consumed")
 		require(game.training_hits==1,"training target hit")
 		var touch=game.touch
@@ -96,14 +94,26 @@ func run() -> void:
 		require(game.start_training("tidal_watch"),"coastal training")
 		await physics_frame
 		require(game.players.size()==1,"coast spawn")
+		await physics_frame
+		game.shoot(game.players[1])
+		require(game.training_hits==1,"coastal range lined up")
 		game.end_session("test")
 		require(game.select_map("green_refuge"),"map switching back")
+		game.start_training()
+		await physics_frame
+		await physics_frame
+		game.shoot(game.players[1])
+		require(game.training_hits==1,"forest range lined up")
+		game.end_session("test")
+		await create_timer(0.42).timeout
 	elif kind=="host":
 		require(game.start_host(match_mode,port,map_id),"host start")
 		var deadline=Time.get_ticks_msec()+18000
 		while game.players.size()<8 and Time.get_ticks_msec()<deadline:
 			await create_timer(0.1).timeout
 		require(game.players.size()==8,"eight total players")
+		for p in game.players.values():
+			if game.slots[p.peer_id]==1: require(p.team!=game.players[1].team,"first guest opposes host")
 		var team_limit=1 if match_mode==0 else (2 if match_mode==1 else 4)
 		var teams={}
 		for p in game.players.values():
@@ -116,7 +126,7 @@ func run() -> void:
 		require(game.players.size()==1,"all clients disconnected cleanly")
 		game.end_session("test")
 	elif kind=="client":
-		require(game.start_client("127.0.0.1",port),"client start")
+		require(game.start_client("۱۲۷.۰.۰.۱" if match_mode==1 else "127.0.0.1",port),"client start")
 		var deadline=Time.get_ticks_msec()+18000
 		while game.players.size()<8 and Time.get_ticks_msec()<deadline:
 			await create_timer(0.1).timeout

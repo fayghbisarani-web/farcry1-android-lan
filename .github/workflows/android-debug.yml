@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - 'project.godot'
+      - 'recon.svg'
       - 'export_presets.cfg'
       - 'main.tscn'
       - 'scripts/**'
@@ -40,16 +41,24 @@ jobs:
             build/VerdantFrontier-debug.apk.sha256
           if-no-files-found: error
           retention-days: 14
+      - name: Save desktop GL test frames
+        uses: actions/upload-artifact@v4
+        with:
+          name: VerdantFrontier-GL-test
+          path: build/*.png
+          retention-days: 7
+          if-no-files-found: warn
       - name: Publish direct-download APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/VerdantFrontier-debug.apk build/VerdantFrontier_v0.3.0_Android.apk
-          if gh release view v0.3.0-debug >/dev/null 2>&1; then
-            gh release upload v0.3.0-debug build/VerdantFrontier_v0.3.0_Android.apk --clobber
-          else
-            gh release create v0.3.0-debug build/VerdantFrontier_v0.3.0_Android.apk \
-              --target "$GITHUB_SHA" \
-              --title "Verdant Frontier v0.3.0 Android test" \
-              --notes "Improves RTL and small-screen menu layout, touch-state safety, LAN IP ordering, client camera smoothing and remote-player interpolation. Experimental build for installation and LAN testing."
+          cp build/VerdantFrontier-debug.apk build/VerdantFrontier_v0.4.0_Android.apk
+          sha256sum build/VerdantFrontier_v0.4.0_Android.apk
+          if gh release view v0.4.0-debug >/dev/null 2>&1; then
+            echo "Preserving the existing signed build. Bump the version before publishing again."
+            exit 0
           fi
+          gh release create v0.4.0-debug build/VerdantFrontier_v0.4.0_Android.apk \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Verdant Frontier 0.4.0 | Signal Run" \
+            --notes "Android field test. Pick PLAY SOLO for a new original mission on Relay Cay. Use AIM to mark guards, approach the radio, then extract at the orange flags. Local matches require version 0.4 on every device. Temporary debug signing key. Physical hotspot testing pending."

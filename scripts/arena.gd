@@ -2,7 +2,7 @@ extends Node3D
 ## Deterministic original map visuals and collisions. Every peer builds the same map.
 const Catalog=preload("res://scripts/catalog.gd")
 const Visuals=preload("res://scripts/visuals.gd")
-var map_id: String="green_refuge"
+var map_id: String="relay_cay"
 var map_data: Dictionary
 var terrain: Node3D
 var rng=RandomNumberGenerator.new()
@@ -30,7 +30,7 @@ func load_map(id: String) -> bool:
 	map_id=id
 	map_data=data
 	rng.seed=int(data["seed"])
-	coast=data["biome"]=="coast"
+	coast=data["biome"] in ["coast","island"]
 	soil=mat(Color("#8f9868") if coast else Color("#526948"))
 	bark=mat(Color("#695844"))
 	leaf=mat(Color("#325d43"))
@@ -126,20 +126,24 @@ func build() -> void:
 	e.sky=sky
 	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color=Color("#c8dcd4")
-	e.ambient_light_energy=0.82
+	e.ambient_light_energy=0.52
+	e.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	e.fog_enabled=true
 	e.fog_light_color=Color("#a0b7ad")
-	e.fog_density=0.006 if coast else 0.011
+	e.fog_density=0.0035 if coast else 0.007
 	env.environment=e
 	terrain.add_child(env)
 	var sun=DirectionalLight3D.new()
 	sun.rotation_degrees=Vector3(-48,-35,0)
 	sun.light_color=Color("#fff1d2")
-	sun.light_energy=1.2
+	sun.light_energy=1.05
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=45.0
 	terrain.add_child(sun)
 	var extent=float(map_data["extent"])
+	if map_id=="relay_cay":
+		preload("res://scripts/relay.gd").new().build(self)
+		return
 	box_at(Vector3(0,-0.5,0),Vector3(extent*2,1,extent*2),soil,true)
 	box_at(Vector3(0,0.015,0),Vector3(4.6,0.03,extent*1.88),sand)
 	box_at(Vector3(0,0.02,0),Vector3(extent*1.88,0.035,4.6),sand)
@@ -160,11 +164,11 @@ func build() -> void:
 		box_at(Vector3(0,1.1,0),Vector3(3.2,2.2,3.2),metal,true)
 	for i in range(int(map_data["trees"])):
 		var p=Vector3(rng.randf_range(-extent+5,extent-5),0,rng.randf_range(-extent+5,extent-5))
-		if abs(p.x)<4 or abs(p.z)<4 or (abs(p.x)<25 and abs(p.z)<25): continue
+		if abs(p.x)<4 or abs(p.z)<4 or (abs(p.x)<25 and abs(p.z)<25) or near_spawn(p): continue
 		add_tree(p,rng.randf_range(3.4,6.6))
 	for i in range(68):
 		var p=Vector3(rng.randf_range(-extent+4,extent-4),0.35,rng.randf_range(-extent+4,extent-4))
-		if abs(p.x)>4 and abs(p.z)>4 and p.length()>30:
+		if abs(p.x)>4 and abs(p.z)>4 and p.length()>30 and not near_spawn(p):
 			if i%3==0:
 				box_at(p,Vector3(rng.randf_range(0.8,1.9),0.7,rng.randf_range(0.8,1.8)),rock,true)
 			else:
@@ -177,3 +181,8 @@ func build() -> void:
 func spawn_point(slot: int) -> Vector3:
 	var p: Array=map_data["spawn_points"][slot%map_data["spawn_points"].size()]
 	return Vector3(float(p[0]),0.05,float(p[2]))
+
+func near_spawn(pos: Vector3) -> bool:
+	for i in range(8):
+		if pos.distance_squared_to(spawn_point(i))<12: return true
+	return false

@@ -75,8 +75,12 @@ static func character(team: int) -> Node3D:
 	ball(model,Vector3(0,1.66,0),0.18,0.16,armor)
 	box(model,Vector3(0,1.60,-0.126),Vector3(0.23,0.075,0.045),team_mat)
 	for sign in [-1,1]:
-		box(model,Vector3(sign*0.135,0.42,0),Vector3(0.20,0.65,0.22),uniform)
-		box(model,Vector3(sign*0.135,0.12,-0.06),Vector3(0.21,0.18,0.3),boots)
+		var hip=Node3D.new()
+		hip.name="Left" if sign<0 else "Right"
+		hip.position=Vector3(sign*0.135,0.79,0)
+		model.add_child(hip)
+		box(hip,Vector3(0,-0.37,0),Vector3(0.20,0.65,0.22),uniform)
+		box(hip,Vector3(0,-0.67,-0.06),Vector3(0.21,0.18,0.3),boots)
 		box(model,Vector3(sign*0.32,1.12,-0.06),Vector3(0.14,0.39,0.15),uniform,Vector3(-24,0,sign*10))
 		box(model,Vector3(sign*0.24,0.94,-0.26),Vector3(0.13,0.15,0.29),armor)
 	var weapon=rifle()

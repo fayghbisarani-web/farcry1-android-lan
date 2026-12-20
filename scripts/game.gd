@@ -1,12 +1,14 @@
 extends Node
-## Verdant Frontier v0.3. Host-authoritative LAN prototype.
+## Verdant Frontier v0.4. Offline operation and host-authoritative LAN.
+const Operation=preload("res://scripts/operation.gd")
+const Sounds=preload("res://scripts/sounds.gd")
 const Arena = preload("res://scripts/arena.gd")
 const Fighter = preload("res://scripts/fighter.gd")
 const Touch = preload("res://scripts/touch_hud.gd")
 const Catalog=preload("res://scripts/catalog.gd")
 const Visuals=preload("res://scripts/visuals.gd")
 const PORT = 27888
-const PROTOCOL = 3
+const PROTOCOL = 4
 const MAX_PLAYERS = 8
 const MENU_SIZE = Vector2(520,674)
 const MODES = ["Free for all","Pairs (2 per team)","Squads (4 per team)"]
@@ -46,8 +48,18 @@ var gun: Node3D
 var shot_light: OmniLight3D
 var targets: Array = []
 var training_hits := 0
+var operation
+var aiming:=false
+var sfx=Sounds.new()
+var debrief: PanelContainer
+var summary: Label
+var prior_hp:=100
+var loading:=false
+var leave_timeout:=0.0
+var action_latch:=[false,false,false]
 
 func _ready() -> void:
+	add_child(sfx)
 	arena = Arena.new()
 	arena.name = "Arena"
 	add_child(arena)
@@ -74,6 +86,7 @@ func _ready() -> void:
 	shot_light.position=Vector3(0.29,-0.23,-1.05)
 	camera.add_child(shot_light)
 	build_ui()
+	select_map(arena.map_id)
 	get_viewport().size_changed.connect(fit_menu)
 	call_deferred("fit_menu")
 	multiplayer.peer_connected.connect(on_peer_connected)
@@ -82,6 +95,23 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(func(): end_session("Connection failed. Check host IP and Wi-Fi."))
 	multiplayer.server_disconnected.connect(func(): end_session("Returned to menu." if leaving else "Host disconnected."))
 
+func paint(b: Button,primary:=false) -> void:
+	for state in ["normal","hover","pressed","focus"]:
+		var shape=StyleBoxFlat.new()
+		shape.set_corner_radius_all(7)
+		shape.content_margin_left=12
+		shape.content_margin_right=12
+		shape.bg_color=Color("#ffc55c") if primary else Color("#1b393a")
+		if state=="pressed": shape.bg_color=shape.bg_color.darkened(0.13)
+		if state=="hover": shape.bg_color=shape.bg_color.lightened(0.08)
+		if state=="focus":
+			shape.draw_center=false
+			shape.border_color=Color("#fff4d8")
+			shape.set_border_width_all(2)
+		b.add_theme_stylebox_override(state,shape)
+	for key in ["font_color","font_pressed_color","font_hover_color","font_focus_color"]:
+		b.add_theme_color_override(key,Color("#162324") if primary else Color("#ecf5eb"))
+
 func button(text: String, parent: Control, action: Callable) -> Button:
 	var b=Button.new()
 	b.text=text
@@ -89,6 +119,7 @@ func button(text: String, parent: Control, action: Callable) -> Button:
 	b.add_theme_font_size_override("font_size",19)
 	parent.add_child(b)
 	b.pressed.connect(action)
+	paint(b)
 	return b
 
 func label(text: String, parent: Control, size: int) -> Label:
@@ -110,7 +141,7 @@ func build_ui() -> void:
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# Android follows the device locale. On Persian/Arabic phones an inherited RTL
 	# layout mirrored the manually positioned menu almost completely off-screen.
-	# Keep the game UI spatially LTR and center it with anchors so it remains
+	# Keep the game UI spatially LTR and fit the panel to the viewport so it remains
 	# visible across aspect ratios and display cutouts.
 	menu.layout_direction=Control.LAYOUT_DIRECTION_LTR
 	menu_panel=PanelContainer.new()
@@ -121,10 +152,10 @@ func build_ui() -> void:
 	menu_panel.custom_minimum_size=MENU_SIZE
 	menu_panel.size=MENU_SIZE
 	var style=StyleBoxFlat.new()
-	style.bg_color=Color(0.055,0.10,0.11,0.94)
-	style.border_color=Color("#719883")
+	style.bg_color=Color(0.021,0.076,0.085,0.955)
+	style.border_color=Color("#47766e")
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(18)
+	style.set_corner_radius_all(12)
 	style.content_margin_left=28
 	style.content_margin_right=28
 	style.content_margin_top=20
@@ -133,37 +164,50 @@ func build_ui() -> void:
 	var stack=VBoxContainer.new()
 	menu_panel.add_child(stack)
 	stack.layout_direction=Control.LAYOUT_DIRECTION_LTR
-	stack.add_theme_constant_override("separation",7)
-	label("VERDANT FRONTIER",stack,34)
-	label("LAN FPS  •  v0.3.0  •  1–8 players",stack,17)
+	stack.add_theme_constant_override("separation",8)
+	label("RECON   /   01      •      FIELD TEST   0.4.0",stack,15).add_theme_color_override("font_color",Color("#7dddd0"))
+	label("VERDANT FRONTIER",stack,36)
+	var solo=button("PLAY SOLO   /   Signal Run",stack,start_operation)
+	solo.custom_minimum_size.y=60
+	paint(solo,true)
+	label("Scout the relay, recover the data and extract.",stack,17)
+	stack.add_child(HSeparator.new())
+	label("PRACTICE   /   LOCAL MULTIPLAYER",stack,16).add_theme_color_override("font_color",Color("#7dddd0"))
 	map_select=OptionButton.new()
 	stack.add_child(map_select)
 	map_select.custom_minimum_size.y=44
 	map_select.add_theme_font_size_override("font_size",18)
+	paint(map_select)
 	for map_id in Catalog.IDS:
 		map_select.add_item(Catalog.read_map(map_id)["name"])
 	map_select.item_selected.connect(func(index): select_map(Catalog.IDS[index]))
 	map_description=label(str(arena.map_data["description"]),stack,15)
 	map_description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	map_description.custom_minimum_size=Vector2(450,38)
-	button("Offline training",stack,func(): start_training())
+	button("Target practice",stack,func(): start_training())
 	mode_select=OptionButton.new()
 	stack.add_child(mode_select)
 	mode_select.custom_minimum_size.y=46
 	mode_select.add_theme_font_size_override("font_size",18)
+	paint(mode_select)
 	for name_text in MODES: mode_select.add_item(name_text)
 	button("Host LAN match",stack,func(): start_host(mode_select.selected,PORT))
-	label("Join with host's local IP",stack,18)
+	var row=HBoxContainer.new()
+	stack.add_child(row)
 	address=LineEdit.new()
-	address.placeholder_text="192.168.x.x"
+	address.placeholder_text="Host IP    192.168.x.x"
+	address.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_DEFAULT
+	address.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	address.max_length=45
 	address.custom_minimum_size.y=48
 	address.add_theme_font_size_override("font_size",20)
-	stack.add_child(address)
-	button("Join LAN match",stack,func(): start_client(address.text.strip_edges(),PORT))
+	row.add_child(address)
+	button("Join LAN",row,func(): start_client(address.text.strip_edges(),PORT))
 	status=label("Same Wi-Fi / hotspot. No internet required.",stack,17)
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	status.custom_minimum_size=Vector2(420,60)
+	status.custom_minimum_size=Vector2(420,46)
 	hud=Control.new()
+	hud.layout_direction=Control.LAYOUT_DIRECTION_LTR
 	canvas.add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -172,20 +216,37 @@ func build_ui() -> void:
 	touch.touch_enabled=OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
 	var header=HBoxContainer.new()
 	hud.add_child(header)
-	header.position=Vector2(20,14)
+	header.position=Vector2(48,18)
 	header.add_theme_constant_override("separation",18)
 	var back=button("QUIT",header,request_exit)
 	back.custom_minimum_size=Vector2(90,40)
 	stats=label("",header,22)
 	host_label=label("",hud,16)
-	host_label.position=Vector2(20,70)
+	host_label.position=Vector2(48,70)
+	host_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	host_label.size=Vector2(670,64)
 	roster=label("",hud,18)
 	roster.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	roster.offset_left=-245
-	roster.offset_right=-12
+	roster.offset_left=-405
+	roster.offset_right=-48
 	roster.offset_top=17
 	roster.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	hud.hide()
+	debrief=PanelContainer.new()
+	debrief.layout_direction=Control.LAYOUT_DIRECTION_LTR
+	canvas.add_child(debrief)
+	debrief.add_theme_stylebox_override("panel",style)
+	debrief.set_anchors_preset(Control.PRESET_CENTER)
+	debrief.size=Vector2(490,290)
+	debrief.position=(get_viewport().get_visible_rect().size-debrief.size)*0.5
+	var result=VBoxContainer.new()
+	result.add_theme_constant_override("separation",14)
+	debrief.add_child(result)
+	label("SIGNAL RECOVERED",result,32).add_theme_color_override("font_color",Color("#ffc55c"))
+	summary=label("",result,19)
+	paint(button("Play again",result,start_operation),true)
+	button("Main menu",result,request_exit)
+	debrief.hide()
 
 func fit_menu() -> void:
 	if not is_instance_valid(menu_panel): return
@@ -194,7 +255,7 @@ func fit_menu() -> void:
 	var fit_scale=minf(1.0,minf((view_size.x-24.0)/MENU_SIZE.x,(view_size.y-24.0)/MENU_SIZE.y))
 	fit_scale=maxf(0.35,fit_scale)
 	menu_panel.scale=Vector2.ONE*fit_scale
-	menu_panel.position=(view_size-MENU_SIZE*fit_scale)*0.5
+	menu_panel.position=Vector2(minf(0.055*view_size.x,(view_size.x-MENU_SIZE.x*fit_scale)*0.5),(view_size.y-MENU_SIZE.y*fit_scale)*0.5)
 
 func private_ipv4_rank(value: String) -> int:
 	if value.begins_with("192.168."): return 0
@@ -207,7 +268,7 @@ func private_ipv4_rank(value: String) -> int:
 func host_ips() -> String:
 	var ips: Array[String]=[]
 	for value in IP.get_local_addresses():
-		if value.contains(".") and not value.begins_with("127.") and not value.begins_with("169.254."):
+		if value.contains(".") and not value.contains(":") and not value.begins_with("127.") and not value.begins_with("169.254."):
 			if not ips.has(value): ips.append(value)
 	ips.sort_custom(func(a,b): return private_ipv4_rank(a)<private_ipv4_rank(b))
 	return ", ".join(ips) if not ips.is_empty() else "NO LAN IP"
@@ -217,10 +278,36 @@ func select_map(id: String) -> bool:
 	if arena.map_id!=id and not arena.load_map(id): return false
 	var extent=float(arena.map_data["extent"])
 	preview_camera.position=Vector3(extent*0.56,extent*0.38,extent*0.72)
-	preview_camera.look_at(Vector3.ZERO)
+	if id=="relay_cay":
+		preview_camera.position=Vector3(-19,9,21)
+		preview_camera.look_at(Vector3(-12,3,-11))
+	else:
+		preview_camera.look_at(Vector3.ZERO)
 	if is_instance_valid(map_select): map_select.select(Catalog.IDS.find(id))
 	if is_instance_valid(map_description): map_description.text=str(arena.map_data["description"])
 	return true
+
+func start_operation() -> bool:
+	end_session("")
+	if not select_map("relay_cay"): return false
+	operation=Operation.new()
+	training=true
+	hosting=true
+	mode=0
+	add_player(1,0,0)
+	operation.start(arena)
+	enter_game()
+	host_label.text="Move to the radio and hold position. Use AIM to tag patrols."
+	return true
+
+func finish_operation() -> void:
+	sfx.play_cue("finish")
+	hud.hide()
+	debrief.show()
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	gun.hide()
+	var result="Stealth" if not operation.detected else "Contact"
+	summary.text="Relay Cay    /    %s    /    %d s\nGuards down  %d     •     Respawns  %d" % [result,roundi(operation.extracted_time),players[1].score,players[1].deaths]
 
 func start_training(id: String="") -> bool:
 	end_session("")
@@ -229,8 +316,13 @@ func start_training(id: String="") -> bool:
 	hosting=true
 	mode=0
 	add_player(1,0,0)
+	var line_z=22 if arena.map_id=="relay_cay" else -12
+	players[1].position=Vector3(0,0.05,line_z+7)
+	yaw=0
 	for i in range(5):
-		var target=arena.box_at(Vector3(-10+i*5,1.0,-9),Vector3(0.9,1.65,0.4),arena.mat(Color("#dc9863")),true)
+		var target=arena.box_at(Vector3(-6+i*3,1.0,line_z),Vector3(0.9,1.65,0.4),arena.mat(Color("#dc6433")),true)
+		Visuals.box(target,Vector3(0,0.32,0.21),Vector3(0.55,0.7,0.025),arena.mat(Color("#fff0b0")))
+		Visuals.box(target,Vector3(0,0.32,0.23),Vector3(0.28,0.28,0.025),arena.mat(Color("#bd432a")))
 		targets.append(target)
 	enter_game()
 	return true
@@ -252,6 +344,9 @@ func start_host(selected: int, port: int = PORT, map_id: String="") -> bool:
 
 func start_client(ip: String, port: int = PORT) -> bool:
 	end_session("")
+	for i in range(10):
+		ip=ip.replace("۰۱۲۳۴۵۶۷۸۹"[i],str(i)).replace("٠١٢٣٤٥٦٧٨٩"[i],str(i))
+	ip=ip.replace("٫",".")
 	if not ip.is_valid_ip_address():
 		status.text="Enter host's local IP address."
 		return false
@@ -272,13 +367,19 @@ func enter_game() -> void:
 	menu.hide()
 	hud.show()
 	camera.current=true
+	gun.show()
+	if players.has(local_id()):
+		camera.position=players[local_id()].position+Vector3.UP*1.6
+	camera.rotation=Vector3(pitch,yaw,0)
 	if not touch.touch_enabled:
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 	host_label.text=str(arena.map_data["name"]).to_upper()+"   •   "+("TRAINING" if training else (("HOST  "+host_ips()+"  •  UDP "+str(PORT)) if hosting else "CLIENT   •   "+MODES[mode]))
 
 func request_exit() -> void:
+	if leaving: return
 	if joined and not hosting and not leaving:
 		leaving=true
+		leave_timeout=0.0
 		leave_request.rpc_id(1)
 		return
 	end_session("Returned to menu.")
@@ -291,6 +392,18 @@ func leave_request() -> void:
 		leave_queue.append(id)
 
 func end_session(message: String) -> void:
+	if operation!=null:
+		operation.clear()
+		operation=null
+	debrief.hide()
+	aiming=false
+	camera.fov=83
+	flash=0
+	prior_hp=100
+	loading=false
+	action_latch.fill(false)
+	tick=0
+	send_tick=0
 	waiting=false
 	leaving=false
 	leave_queue.clear()
@@ -298,9 +411,12 @@ func end_session(message: String) -> void:
 	hosting=false
 	training=false
 	training_hits=0
-	for target in targets: target.queue_free()
+	for target in targets:
+		target.collision_layer=0
+		target.queue_free()
 	targets.clear()
 	for p in players.values():
+		p.collision_layer=0
 		p.queue_free()
 	players.clear()
 	slots.clear()
@@ -326,6 +442,9 @@ func add_player(id: int, slot: int, team: int) -> void:
 	arena.add_child(p)
 	p.setup(id,team,id==local_id(),hosting)
 	p.position=arena.spawn_point(slot)
+	p.aim_yaw=atan2(p.position.x,p.position.z)
+	p.rotation.y=p.aim_yaw
+	if id==local_id(): yaw=p.aim_yaw
 	players[id]=p
 	slots[id]=slot
 
@@ -334,6 +453,22 @@ func remove_player(id: int) -> void:
 		players[id].queue_free()
 		players.erase(id)
 		slots.erase(id)
+
+func next_slot() -> int:
+	# Fill opposing teams first, including after a disconnect.
+	var groups=[8,4,2][mode]
+	var used=slots.values()
+	var best=-1
+	var least=MAX_PLAYERS
+	for i in range(MAX_PLAYERS):
+		if i in used: continue
+		var count=0
+		for slot in used:
+			if slot%groups==i%groups: count+=1
+		if count<least:
+			best=i
+			least=count
+	return best
 
 func on_peer_connected(_id: int) -> void:
 	pass # Wait for the protocol handshake.
@@ -353,12 +488,8 @@ func hello(version: int) -> void:
 		rejected.rpc_id(id,"Incompatible or full match.")
 		return
 	if players.has(id): return
-	var slot=0
-	for i in range(MAX_PLAYERS):
-		if not slots.values().has(i):
-			slot=i
-			break
-	var team=slot if mode==0 else (floori(slot/2.0) if mode==1 else floori(slot/4.0))
+	var slot=next_slot()
+	var team=slot % [8,4,2][mode]
 	add_player(id,slot,team)
 	welcome.rpc_id(id,mode,arena.map_id,Catalog.digest(arena.map_id))
 
@@ -397,15 +528,26 @@ func apply_input(id: int, movement: Vector2, new_yaw: float, new_pitch: float, f
 func _unhandled_input(event: InputEvent) -> void:
 	if not joined: return
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
-		yaw-=event.relative.x*0.0025
-		pitch=clampf(pitch-event.relative.y*0.0025,-1.45,1.45)
+		var speed=0.00094 if aiming else 0.0025
+		yaw-=event.relative.x*speed
+		pitch=clampf(pitch-event.relative.y*speed,-1.45,1.45)
 	if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
 		request_exit()
 
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
+		if joined or waiting: request_exit()
+		else: get_tree().quit()
+
 func read_input() -> Array:
+	aiming=touch.scoped if touch.touch_enabled else Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	if not touch.touch_enabled: touch.scoped=aiming
+	camera.fov=32 if aiming else 83
+	gun.visible=not aiming
 	var look=touch.take_look()
-	yaw=wrapf(yaw-look.x*0.0038,-PI,PI)
-	pitch=clampf(pitch-look.y*0.0038,-1.45,1.45)
+	var speed=0.0014 if aiming else 0.0038
+	yaw=wrapf(yaw-look.x*speed,-PI,PI)
+	pitch=clampf(pitch-look.y*speed,-1.45,1.45)
 	var move: Vector2=touch.move
 	if not touch.touch_enabled:
 		move+=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
@@ -416,7 +558,11 @@ func _physics_process(delta: float) -> void:
 		wait_time+=delta
 		if wait_time>10: end_session("Connection timed out. Check hotspot and IP.")
 	if not joined: return
-	if leaving: return
+	if operation!=null and operation.complete: return
+	if leaving:
+		leave_timeout+=delta
+		if leave_timeout>=3.0: end_session("Returned to menu.")
+		return
 	if hosting and not leave_queue.is_empty():
 		leave_tick+=delta
 		if leave_tick>=0.20:
@@ -429,9 +575,12 @@ func _physics_process(delta: float) -> void:
 	send_tick+=delta
 	if hosting:
 		apply_input(1,input[0],input[1],input[2],input[3],input[4],input[5])
-	elif send_tick>=0.033:
-		receive_input.rpc_id(1,input[0],input[1],input[2],input[3],input[4],input[5])
-		send_tick=0.0
+	else:
+		for i in range(3): action_latch[i]=action_latch[i] or input[3+i]
+		if send_tick>=0.033:
+			receive_input.rpc_id(1,input[0],input[1],input[2],action_latch[0],action_latch[1],action_latch[2])
+			action_latch.fill(false)
+			send_tick=0.0
 	if hosting:
 		for id in players.keys():
 			var p=players[id]
@@ -445,8 +594,13 @@ func _physics_process(delta: float) -> void:
 					p.velocity=Vector3.ZERO
 					p.collision_layer=2
 					p.avatar.visible=id!=local_id()
+					if id==1:
+						yaw=atan2(p.position.x,p.position.z)
+						pitch=0
+						touch.scoped=false
 				continue
 			p.simulate(delta)
+			p.animate_stride(delta)
 			if p.fire_held and p.input_age<0.65 and p.cooldown<=0 and p.reload_time<=0 and p.ammo>0:
 				shoot(p)
 		tick+=delta
@@ -459,6 +613,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		for player in players.values():
 			player.interpolate_snapshot(delta)
+			player.animate_stride(delta)
 	var id=local_id()
 	if players.has(id):
 		var local=players[id]
@@ -468,15 +623,44 @@ func _physics_process(delta: float) -> void:
 		else:
 			camera.position=camera.position.lerp(desired_camera,minf(delta*18.0,1.0))
 		camera.rotation=Vector3(pitch,yaw,0)
+		if operation!=null:
+			operation.update(self,local,delta)
+			if operation.complete: return
+		if local.health<prior_hp:
+			sfx.play_cue("hurt")
+			touch.damage_time=0.35
+		if local.reload_time>0 and not loading: sfx.play_cue("load")
+		loading=local.reload_time>0
+		prior_hp=local.health
+		if local.health<=0: gun.hide()
+		touch.track(camera,operation,delta)
 		stats.text="HP %03d   |   AMMO %02d   |   SCORE %d" % [local.health,local.ammo,local.score]
 		if local.health<=0: stats.text+="   RESPAWNING…"
 		elif local.reload_time>0: stats.text+="   RELOADING"
-		roster.text=("TARGET HITS: "+str(training_hits)) if training else ("%d / 8 PLAYERS\n%s" % [players.size(),MODES[mode]])
+		if operation!=null:
+			roster.text="02    /    REACH THE BEACH" if operation.carrying else "01    /    DOWNLOAD DATA"
+			roster.text+="\n"+("ALERT   •   Seek cover" if operation.alert_count>0 else "Undetected")
+			if operation.carrying: host_label.text="Stay between the orange flags to extract."
+		elif training:
+			roster.text="TARGET HITS: "+str(training_hits)
+		else:
+			var team_text="" if mode==0 else "    /    TEAM "+str(local.team+1)
+			roster.text="%d / 8 PLAYERS\n%s%s" % [players.size(),MODES[mode],team_text]
 	flash=maxf(0,flash-delta)
 	shot_light.light_energy=3.0 if flash>0 else 0.0
 	gun.position.z=lerpf(gun.position.z,-0.49 if flash>0 else -0.57,minf(delta*22,1.0))
 
+func damage_local(amount: int) -> void:
+	var player=players[1]
+	if player.health<=0: return
+	player.health=maxi(player.health-amount,0)
+	if player.health==0:
+		player.deaths+=1
+		player.respawn_time=3.0
+		player.collision_layer=0
+
 func shoot(p: CharacterBody3D) -> void:
+	var confirmed=false
 	p.ammo-=1
 	p.cooldown=0.19
 	var eye=p.position+Vector3.UP*1.6
@@ -485,10 +669,15 @@ func shoot(p: CharacterBody3D) -> void:
 	var hit=arena.get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		var victim=hit["collider"]
-		if victim in targets:
+		if operation!=null and operation.hurt(victim):
+			confirmed=true
+			if victim.health==0: p.score+=1
+		elif victim in targets:
+			confirmed=true
 			training_hits+=1
 			p.score+=1
 		elif victim in players.values() and victim.health>0 and (mode==0 or victim.team!=p.team):
+			confirmed=true
 			victim.health=maxi(0,victim.health-25)
 			if victim.health==0:
 				p.score+=1
@@ -497,13 +686,17 @@ func shoot(p: CharacterBody3D) -> void:
 				victim.collision_layer=0
 				victim.avatar.hide()
 	if p.peer_id==1:
-		flash=0.055
+		shot_feedback(confirmed)
 	elif not training and peer_ready(p.peer_id):
-		shot_feedback.rpc_id(p.peer_id)
+		shot_feedback.rpc_id(p.peer_id,confirmed)
 
 @rpc("authority","call_remote","unreliable")
-func shot_feedback() -> void:
+func shot_feedback(confirmed: bool) -> void:
 	flash=0.055
+	sfx.play_cue("shot")
+	if confirmed:
+		touch.hit_time=0.16
+		sfx.play_cue("hit")
 
 func peer_ready(id: int) -> bool:
 	if not multiplayer.has_multiplayer_peer() or not multiplayer.get_peers().has(id):
@@ -530,6 +723,10 @@ func snapshot(state: Array) -> void:
 		add_player(id,int(row[1]),int(row[2]))
 		var p=players[id]
 		p.apply_snapshot(row[3],row[4])
+		if id==local_id() and p.health<=0 and int(row[5])>0:
+			yaw=atan2(row[3].x,row[3].z)
+			pitch=0
+			touch.scoped=false
 		p.health=row[5]
 		p.ammo=row[6]
 		p.score=row[7]

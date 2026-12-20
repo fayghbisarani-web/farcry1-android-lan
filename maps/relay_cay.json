@@ -1,0 +1,10 @@
+{
+  "id": "relay_cay",
+  "name": "Relay Cay",
+  "description": "Take the ridge, cut through the camp or flank along the beach.",
+  "seed": 78146,
+  "extent": 42,
+  "trees": 82,
+  "biome": "island",
+  "spawn_points": [[0,0,32],[0,0,-32],[-32,0,0],[32,0,0],[-25,0,26],[25,0,-26],[25,0,26],[-25,0,-26]]
+}

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Add JSON entries here for new, bundled maps. IDs and content digests are part
 ## of the LAN handshake. All peers must have the same protocol and map content.
-const IDS = ["green_refuge", "tidal_watch"]
+const IDS = ["relay_cay", "green_refuge", "tidal_watch"]
 
 static func path(id: String) -> String:
 	return "res://maps/" + id + ".json" if id in IDS else ""

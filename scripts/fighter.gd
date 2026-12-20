@@ -20,6 +20,19 @@ var avatar: Node3D
 var snapshot_position := Vector3.ZERO
 var snapshot_yaw := 0.0
 var snapshot_ready := false
+var gait:=0.0
+var last_step:=Vector3.ZERO
+var swing:=0.0
+
+func animate_stride(delta: float) -> void:
+	if not avatar.visible: return
+	var moved=position.distance_to(last_step)
+	last_step=position
+	gait+=minf(moved,0.4)*3.1
+	swing=move_toward(swing,0.42 if moved>0.001 else 0.0,delta*3.0)
+	avatar.get_node("Left").rotation.x=sin(gait)*swing
+	avatar.get_node("Right").rotation.x=-sin(gait)*swing
+	avatar.position.y=absf(sin(gait))*swing*0.08
 
 func setup(id: int, group: int, local: bool, authoritative: bool) -> void:
 	peer_id = id
@@ -71,5 +84,5 @@ func simulate(delta: float) -> void:
 	if jump_held and input_age < 0.65 and is_on_floor():
 		velocity.y = 5.5
 	move_and_slide()
-	if (reload_held or (ammo == 0 and fire_held)) and reload_time <= 0.0 and ammo < 24:
+	if input_age<0.65 and (reload_held or (ammo == 0 and fire_held)) and reload_time <= 0.0 and ammo < 24:
 		reload_time = 1.35
