@@ -121,8 +121,15 @@ func run() -> void:
 		require(teams.size()==8/team_limit,"correct team count")
 		for count in teams.values(): require(count==team_limit,"balanced teams")
 		require(game.arena.map_id==map_id,"host map loaded")
-		# Allow every client to receive and inspect the full roster.
-		await create_timer(5.0).timeout
+		# Confirm every remote switch on the host as well as on each client.
+		var confirmed={}
+		var finish_by=Time.get_ticks_msec()+12000
+		while game.players.size()>1 and Time.get_ticks_msec()<finish_by:
+			for id in game.players:
+				if id!=1 and game.players[id].weapon==1 and game.players[id].ammo==12:
+					confirmed[id]=true
+			await physics_frame
+		require(confirmed.size()==7,"host confirmed all seven pistol magazines, got %d"%confirmed.size())
 		require(game.players.size()==1,"all clients disconnected cleanly")
 		game.end_session("test")
 	elif kind=="client":
@@ -136,16 +143,25 @@ func run() -> void:
 		require(game.mode==match_mode,"host mode received")
 		require(game.arena.map_id==map_id,"client loaded host map")
 		if game.players.has(game.local_id()):
-			var initial: Vector3=game.players[game.local_id()].position
-			game.touch.move=Vector2(1,0)
-			await create_timer(0.7).timeout
-			game.touch.move=Vector2.ZERO
-			require(game.players[game.local_id()].position.distance_to(initial)>0.5,"input replicated through host")
+			# Check the replicated state at spawn, before any movement can collect gear.
+			var me=game.players[game.local_id()]
+			require(me.weapon==0 and me.ammo==24,"initial rifle")
 			game.gear_action(true)
-			await create_timer(0.45).timeout
-			require(game.players[game.local_id()].weapon==1,"client switched to pistol via host")
-			require(game.players[game.local_id()].ammo==12,"client received pistol magazine")
-		await create_timer(0.5).timeout
+			var sent=Time.get_ticks_msec()
+			while me.weapon!=1 and Time.get_ticks_msec()-sent<2500:
+				await physics_frame
+			print("slot ",game.slots[game.local_id()]," gear snapshot after ",Time.get_ticks_msec()-sent," ms, weapon ",me.weapon," rounds ",me.ammo)
+			require(me.weapon==1,"client switched to pistol via host")
+			require(me.ammo==12,"client received pistol magazine")
+			var initial: Vector3=me.position
+			game.touch.move=Vector2(1,0)
+			var move_by=Time.get_ticks_msec()+2500
+			while me.position.distance_to(initial)<=0.5 and Time.get_ticks_msec()<move_by:
+				await physics_frame
+			game.touch.move=Vector2.ZERO
+			require(me.position.distance_to(initial)>0.5,"input replicated through host")
+		# Keep the roster intact while slower peers finish loading the map.
+		await create_timer(1.6).timeout
 		game.request_exit()
 		var leave_deadline=Time.get_ticks_msec()+5000
 		while game.joined and Time.get_ticks_msec()<leave_deadline:
