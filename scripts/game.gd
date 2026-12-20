@@ -1,19 +1,21 @@
 extends Node
-## Verdant Frontier v0.2. Host-authoritative LAN prototype.
+## Verdant Frontier v0.3. Host-authoritative LAN prototype.
 const Arena = preload("res://scripts/arena.gd")
 const Fighter = preload("res://scripts/fighter.gd")
 const Touch = preload("res://scripts/touch_hud.gd")
 const Catalog=preload("res://scripts/catalog.gd")
 const Visuals=preload("res://scripts/visuals.gd")
 const PORT = 27888
-const PROTOCOL = 2
+const PROTOCOL = 3
 const MAX_PLAYERS = 8
+const MENU_SIZE = Vector2(520,674)
 const MODES = ["Free for all","Pairs (2 per team)","Squads (4 per team)"]
 var arena: Node3D
 var camera: Camera3D
 var preview_camera: Camera3D
 var canvas: CanvasLayer
 var menu: Control
+var menu_panel: PanelContainer
 var hud: Control
 var touch: Control
 var status: Label
@@ -72,6 +74,8 @@ func _ready() -> void:
 	shot_light.position=Vector3(0.29,-0.23,-1.05)
 	camera.add_child(shot_light)
 	build_ui()
+	get_viewport().size_changed.connect(fit_menu)
+	call_deferred("fit_menu")
 	multiplayer.peer_connected.connect(on_peer_connected)
 	multiplayer.peer_disconnected.connect(on_peer_disconnected)
 	multiplayer.connected_to_server.connect(on_connected)
@@ -109,15 +113,13 @@ func build_ui() -> void:
 	# Keep the game UI spatially LTR and center it with anchors so it remains
 	# visible across aspect ratios and display cutouts.
 	menu.layout_direction=Control.LAYOUT_DIRECTION_LTR
-	var panel=PanelContainer.new()
-	panel.name="MainMenuPanel"
-	menu.add_child(panel)
-	panel.layout_direction=Control.LAYOUT_DIRECTION_LTR
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left=-260
-	panel.offset_top=-337
-	panel.offset_right=260
-	panel.offset_bottom=337
+	menu_panel=PanelContainer.new()
+	menu_panel.name="MainMenuPanel"
+	menu.add_child(menu_panel)
+	menu_panel.layout_direction=Control.LAYOUT_DIRECTION_LTR
+	menu_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	menu_panel.custom_minimum_size=MENU_SIZE
+	menu_panel.size=MENU_SIZE
 	var style=StyleBoxFlat.new()
 	style.bg_color=Color(0.055,0.10,0.11,0.94)
 	style.border_color=Color("#719883")
@@ -127,13 +129,13 @@ func build_ui() -> void:
 	style.content_margin_right=28
 	style.content_margin_top=20
 	style.content_margin_bottom=20
-	panel.add_theme_stylebox_override("panel",style)
+	menu_panel.add_theme_stylebox_override("panel",style)
 	var stack=VBoxContainer.new()
-	panel.add_child(stack)
+	menu_panel.add_child(stack)
 	stack.layout_direction=Control.LAYOUT_DIRECTION_LTR
 	stack.add_theme_constant_override("separation",7)
 	label("VERDANT FRONTIER",stack,34)
-	label("LAN FPS  •  v0.2.1  •  1–8 players",stack,17)
+	label("LAN FPS  •  v0.3.0  •  1–8 players",stack,17)
 	map_select=OptionButton.new()
 	stack.add_child(map_select)
 	map_select.custom_minimum_size.y=44
@@ -185,12 +187,30 @@ func build_ui() -> void:
 	roster.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	hud.hide()
 
+func fit_menu() -> void:
+	if not is_instance_valid(menu_panel): return
+	var view_size=get_viewport().get_visible_rect().size
+	if view_size.x<=0 or view_size.y<=0: return
+	var fit_scale=minf(1.0,minf((view_size.x-24.0)/MENU_SIZE.x,(view_size.y-24.0)/MENU_SIZE.y))
+	fit_scale=maxf(0.35,fit_scale)
+	menu_panel.scale=Vector2.ONE*fit_scale
+	menu_panel.position=(view_size-MENU_SIZE*fit_scale)*0.5
+
+func private_ipv4_rank(value: String) -> int:
+	if value.begins_with("192.168."): return 0
+	if value.begins_with("10."): return 1
+	if value.begins_with("172."):
+		var parts=value.split(".")
+		if parts.size()==4 and int(parts[1])>=16 and int(parts[1])<=31: return 2
+	return 3
+
 func host_ips() -> String:
 	var ips: Array[String]=[]
 	for value in IP.get_local_addresses():
 		if value.contains(".") and not value.begins_with("127.") and not value.begins_with("169.254."):
-			ips.append(value)
-	return ", ".join(ips)
+			if not ips.has(value): ips.append(value)
+	ips.sort_custom(func(a,b): return private_ipv4_rank(a)<private_ipv4_rank(b))
+	return ", ".join(ips) if not ips.is_empty() else "NO LAN IP"
 
 func select_map(id: String) -> bool:
 	if not Catalog.IDS.has(id) or joined: return false
@@ -436,10 +456,17 @@ func _physics_process(delta: float) -> void:
 			for recipient in players.keys():
 				if recipient!=1 and peer_ready(recipient):
 					snapshot.rpc_id(recipient,state)
+	else:
+		for player in players.values():
+			player.interpolate_snapshot(delta)
 	var id=local_id()
 	if players.has(id):
 		var local=players[id]
-		camera.position=local.position+Vector3.UP*1.6
+		var desired_camera=local.position+Vector3.UP*1.6
+		if hosting or camera.position.distance_to(desired_camera)>8.0:
+			camera.position=desired_camera
+		else:
+			camera.position=camera.position.lerp(desired_camera,minf(delta*18.0,1.0))
 		camera.rotation=Vector3(pitch,yaw,0)
 		stats.text="HP %03d   |   AMMO %02d   |   SCORE %d" % [local.health,local.ammo,local.score]
 		if local.health<=0: stats.text+="   RESPAWNING…"
@@ -502,8 +529,7 @@ func snapshot(state: Array) -> void:
 		seen.append(id)
 		add_player(id,int(row[1]),int(row[2]))
 		var p=players[id]
-		p.position=row[3]
-		p.rotation.y=row[4]
+		p.apply_snapshot(row[3],row[4])
 		p.health=row[5]
 		p.ammo=row[6]
 		p.score=row[7]

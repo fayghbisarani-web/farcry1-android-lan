@@ -17,6 +17,9 @@ var jump_held := false
 var reload_held := false
 var input_age := 0.0
 var avatar: Node3D
+var snapshot_position := Vector3.ZERO
+var snapshot_yaw := 0.0
+var snapshot_ready := false
 
 func setup(id: int, group: int, local: bool, authoritative: bool) -> void:
 	peer_id = id
@@ -33,6 +36,22 @@ func setup(id: int, group: int, local: bool, authoritative: bool) -> void:
 	avatar = preload("res://scripts/visuals.gd").character(team)
 	avatar.visible = not local
 	add_child(avatar)
+	snapshot_position=position
+	snapshot_yaw=rotation.y
+
+func apply_snapshot(new_position: Vector3, new_yaw: float) -> void:
+	if not snapshot_ready or position.distance_to(new_position)>8.0:
+		position=new_position
+		rotation.y=new_yaw
+	snapshot_position=new_position
+	snapshot_yaw=new_yaw
+	snapshot_ready=true
+
+func interpolate_snapshot(delta: float) -> void:
+	if not snapshot_ready: return
+	var weight=minf(delta*14.0,1.0)
+	position=position.lerp(snapshot_position,weight)
+	rotation.y=lerp_angle(rotation.y,snapshot_yaw,weight)
 
 func simulate(delta: float) -> void:
 	cooldown = maxf(0.0,cooldown-delta)

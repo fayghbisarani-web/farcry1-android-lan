@@ -1,6 +1,7 @@
 extends SceneTree
 ## Usage: godot --headless --path . --script tests/smoke.gd -- offline|host|client [port]
 const MAIN = preload("res://main.tscn")
+const FIGHTER = preload("res://scripts/fighter.gd")
 var game
 var failed := false
 
@@ -28,6 +29,25 @@ func run() -> void:
 	require(panel_rect.position.x>=0 and panel_rect.position.y>=0,"menu starts on screen")
 	require(panel_rect.end.x<=screen_size.x and panel_rect.end.y<=screen_size.y,"menu fits viewport")
 	if kind=="offline":
+		var original_size=root.size
+		root.size=Vector2i(800,480)
+		await process_frame
+		game.fit_menu()
+		panel_rect=panel.get_global_rect()
+		screen_size=game.get_viewport().get_visible_rect().size
+		require(panel_rect.position.x>=0 and panel_rect.position.y>=0,"small-screen menu starts on screen")
+		require(panel_rect.end.x<=screen_size.x+1 and panel_rect.end.y<=screen_size.y+1,"small-screen menu fits viewport")
+		root.size=original_size
+		await process_frame
+		game.fit_menu()
+		game.touch.touch_enabled=true
+		var hidden_press=InputEventScreenTouch.new()
+		hidden_press.index=9
+		hidden_press.position=Vector2(100,400)
+		hidden_press.pressed=true
+		game.touch._input(hidden_press)
+		require(game.touch.move_id==-1,"hidden touch HUD ignores menu input")
+		game.touch.touch_enabled=false
 		require(game.start_training(),"training start")
 		await physics_frame
 		require(game.players.size()==1,"training player count")
@@ -56,7 +76,19 @@ func run() -> void:
 		press.pressed=false
 		touch._input(press)
 		require(touch.move==Vector2.ZERO,"touch release")
+		touch.move=Vector2.ONE
+		touch.firing=true
+		touch._notification(Control.NOTIFICATION_APPLICATION_FOCUS_OUT)
+		require(touch.move==Vector2.ZERO and not touch.firing,"touch resets after focus loss")
 		touch.touch_enabled=false
+		var ghost=FIGHTER.new()
+		root.add_child(ghost)
+		ghost.setup(99,0,false,false)
+		ghost.apply_snapshot(Vector3(1,0,0),0.25)
+		ghost.apply_snapshot(Vector3(2,0,0),0.5)
+		ghost.interpolate_snapshot(0.01)
+		require(ghost.position.x>1.0 and ghost.position.x<2.0,"network snapshots interpolate")
+		ghost.queue_free()
 		game.end_session("test")
 		require(game.players.is_empty() and not game.joined,"training cleanup")
 		require(game.select_map("tidal_watch"),"second map selection")

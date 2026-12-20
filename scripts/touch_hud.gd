@@ -17,6 +17,12 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		reset()
+	elif what==NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
+		reset()
+
 func reset() -> void:
 	move_id=-1
 	look_id=-1
@@ -34,7 +40,7 @@ func button_positions() -> Array[Vector2]:
 	return [size-Vector2(100,190),size-Vector2(185,83),size-Vector2(75,70)]
 
 func _input(event: InputEvent) -> void:
-	if not touch_enabled or not visible:
+	if not touch_enabled or not is_visible_in_tree():
 		return
 	if event is InputEventScreenTouch:
 		var id = event.index
