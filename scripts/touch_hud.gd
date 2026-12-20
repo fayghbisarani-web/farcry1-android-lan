@@ -134,6 +134,8 @@ func _draw() -> void:
 	var center=size/2
 	var amber=Color("#ffcc60")
 	var dark=Color(0.018,0.065,0.08,0.81)
+	draw_rect(Rect2(36,12,632,58),Color(0.01,0.047,0.055,0.57))
+	draw_rect(Rect2(size.x-401,12,365,58),Color(0.01,0.047,0.055,0.57))
 	if damage_time>0:
 		draw_rect(Rect2(Vector2.ZERO,size),Color(1.0,0.18,0.1,damage_time*2),false,28)
 	if scoped:

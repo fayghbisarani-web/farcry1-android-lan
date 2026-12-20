@@ -165,7 +165,7 @@ func build_ui() -> void:
 	menu_panel.add_child(stack)
 	stack.layout_direction=Control.LAYOUT_DIRECTION_LTR
 	stack.add_theme_constant_override("separation",8)
-	label("RECON   /   01      •      FIELD TEST   0.4.0",stack,15).add_theme_color_override("font_color",Color("#7dddd0"))
+	label("RECON   /   01      •      FIELD TEST   0.4.1",stack,15).add_theme_color_override("font_color",Color("#7dddd0"))
 	label("VERDANT FRONTIER",stack,36)
 	var solo=button("PLAY SOLO   /   Signal Run",stack,start_operation)
 	solo.custom_minimum_size.y=60
@@ -222,7 +222,7 @@ func build_ui() -> void:
 	back.custom_minimum_size=Vector2(90,40)
 	stats=label("",header,22)
 	host_label=label("",hud,16)
-	host_label.position=Vector2(48,70)
+	host_label.position=Vector2(48,76)
 	host_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	host_label.size=Vector2(670,64)
 	roster=label("",hud,18)

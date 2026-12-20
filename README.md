@@ -1,4 +1,4 @@
-# Verdant Frontier — Android LAN FPS (v0.4.0)
+# Verdant Frontier — Android LAN FPS (v0.4.1)
 
 An independent, original jungle arena. Repository name retained from the owner's initial setup. No Far Cry source, characters, art, maps, music, or other proprietary content are included.
 

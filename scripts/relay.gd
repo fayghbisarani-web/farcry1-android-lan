@@ -27,7 +27,27 @@ var jade=V.material(Color("#245b39"))
 var lime=V.material(Color("#6d9c33"))
 var moss=V.material(Color("#428638"))
 var basalt=V.material(Color("#565e56"))
-var path=V.material(Color("#d8b575"))
+var path=V.material(Color("#c09e68"))
+
+# Tileable noise at two scales. Use world coordinates so long roads, ramps
+# and small crates retain the same texture scale without UV stretching.
+func grain(mat: StandardMaterial3D,scale_factor: float) -> void:
+	var noise=FastNoiseLite.new()
+	noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency=0.042
+	noise.fractal_octaves=5
+	var img=noise.get_seamless_image(128,128)
+	img.convert(Image.FORMAT_RGBA8)
+	for y in range(128):
+		for x in range(128):
+			var val=img.get_pixel(x,y).r
+			var v=clampf(0.65+0.38*val+0.08*noise.get_noise_2d(x*14.0,y*14.0),0.50,1.0)
+			img.set_pixel(x,y,Color(v,v,v))
+	img.generate_mipmaps()
+	mat.albedo_texture=ImageTexture.create_from_image(img)
+	mat.uv1_triplanar=true
+	mat.uv1_world_triplanar=true
+	mat.uv1_scale=Vector3.ONE*scale_factor
 
 func build(arena) -> void:
 	a=arena
@@ -40,9 +60,20 @@ func build(arena) -> void:
 	trunk.height=1.0
 	make_frond()
 	var e=float(a.map_data.extent)
-	a.box_at(Vector3(0,-0.52,0),Vector3(e*2,1.04,e*2),V.material(Color("#818c3d")),true)
+	var ground=V.material(Color("#658239"))
+	grain(ground,0.076)
+	grain(path,0.13)
+	grain(timber,0.33)
+	a.box_at(Vector3(0,-0.52,0),Vector3(e*2,1.04,e*2),ground,true)
 	# Split the flat ground into a central track, beach and a timber lookout.
-	block(Vector3(0,0.008,0),Vector3(5,0.012,83),path)
+	block(Vector3(0,0.008,0),Vector3(4.5,0.012,83),path)
+	var rut=V.material(Color("#95724a"))
+	rut.albedo_texture=path.albedo_texture
+	rut.uv1_triplanar=true
+	rut.uv1_world_triplanar=true
+	rut.uv1_scale=path.uv1_scale
+	for s in [-1,1]:
+		block(Vector3(1.13*s,0.017,0),Vector3(0.32,0.006,83),rut)
 	block(Vector3(0,0.015,-11),Vector3(56,0.014,4.6),khaki)
 	block(Vector3(34,0.01,0),Vector3(16,0.015,84),path)
 	block(Vector3(27,0.008,0),Vector3(3.2,0.015,82),khaki)
@@ -53,8 +84,8 @@ func build(arena) -> void:
 	for i in range(32):
 		var angle=i*TAU/32
 		var distance=rng.randf_range(75,115)
-		var height=rng.randf_range(6,23) if cos(angle)<0.6 else rng.randf_range(1,7)
-		place(boulder,basalt if i%3==0 else jade,Vector3(cos(angle)*distance,-2,sin(angle)*distance),Vector3(34,height,26))
+		var height=rng.randf_range(20,54) if cos(angle)<0.6 else rng.randf_range(4,17)
+		place(boulder,basalt if i%3==0 else jade,Vector3(cos(angle)*distance,-4,sin(angle)*distance),Vector3(50,height,42))
 	for s in [-1,1]:
 		block(Vector3(s*e,0.55,0),Vector3(0.6,1.1,e*2),timber,true)
 		block(Vector3(0,0.55,s*e),Vector3(e*2,1.1,0.6),timber,true)
@@ -84,7 +115,34 @@ func build(arena) -> void:
 		if abs(p.x)<3 or abs(p.z+11)<3 or (p.x<-9 and p.x>-19 and abs(p.z)<20): continue
 		var size=rng.randf_range(0.38,1.25)
 		fan(p,size,5,true)
+	verge()
 	flush()
+
+func verge() -> void:
+	# Non-colliding verge and horizon trees have their own visual seed.
+	var visual_rng=RandomNumberGenerator.new()
+	visual_rng.seed=19338
+	for i in range(180):
+		var s=1 if i%2 else -1
+		var z=visual_rng.randf_range(-40,40)
+		var size=visual_rng.randf_range(0.16,0.85)
+		var x=s*visual_rng.randf_range(2.1,3.8)
+		if abs(z+11)<2.5: continue
+		block(Vector3(x,0.008,z),Vector3(size,0.01,size*1.25),path,false,Vector3(0,z,0))
+		if i%4==0:
+			place(boulder,basalt,Vector3(x,0,z),Vector3(size*0.68,size*0.18,size*0.55))
+		else: fan(Vector3(x,0,z),size,5,true)
+	for i in range(124):
+		var p=Vector3(visual_rng.randf_range(-52,39),0,visual_rng.randf_range(44,59)*(-1 if i%2 else 1))
+		if i%3==0: p=Vector3(visual_rng.randf_range(-58,-44),0,visual_rng.randf_range(-47,47))
+		var h=visual_rng.randf_range(5.5,15)
+		place(trunk,timber,p+Vector3.UP*h/2,Vector3(1.85,h,1.85))
+		place(boulder,jade,p+Vector3.UP*(h-1.6),Vector3(8.2,3.5,8))
+		place(boulder,moss if i%4==0 else jade,p+Vector3.UP*h,Vector3(7,3.2,6))
+	for i in range(92):
+		var p=Vector3(visual_rng.randf_range(-39,24),0,visual_rng.randf_range(-39,39))
+		if abs(p.x)<4 or abs(p.z+11)<3 or (p.x<-9 and p.x>-19 and abs(p.z)<20): continue
+		for j in range(4): fan(p+Vector3(j*0.44,0,j*0.51),visual_rng.randf_range(0.5,1.45),5,true)
 
 # All repeated decorative geometry uses one draw per mesh/material pair.
 func place(mesh: Mesh,mat: Material,p: Vector3,s: Vector3,rot:=Vector3.ZERO) -> void:

@@ -57,6 +57,14 @@ static func rifle() -> Node3D:
 	box(gun,Vector3(0,-0.02,0.25),Vector3(0.12,0.115,0.20),alloy)
 	box(gun,Vector3(0,0.095,-0.14),Vector3(0.09,0.052,0.075),dark)
 	box(gun,Vector3(0,0.10,-0.08),Vector3(0.055,0.025,0.015),trim)
+	for side in [-1,1]:
+		box(gun,Vector3(0.038*side,0.123,-0.14),Vector3(0.014,0.056,0.052),grip)
+		box(gun,Vector3(0.038*side,0.143,-0.113),Vector3(0.009,0.008,0.006),trim)
+		box(gun,Vector3(0.066*side,0.003,0.04),Vector3(0.006,0.056,0.155),grip)
+	for i in range(6):
+		box(gun,Vector3(0,0.075,0.1-i*0.027),Vector3(0.104,0.012,0.015),grip)
+	box(gun,Vector3(0,0.088,-0.407),Vector3(0.014,0.074,0.018),grip)
+	box(gun,Vector3(0,0.12,-0.395),Vector3(0.012,0.012,0.007),material(Color("#f28a36")))
 	return gun
 
 static func character(team: int) -> Node3D:

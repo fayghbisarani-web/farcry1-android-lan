@@ -118,25 +118,29 @@ func build() -> void:
 	e.background_mode=Environment.BG_SKY
 	var sky=Sky.new()
 	var sky_mat=ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color=Color("#397d9c") if coast else Color("#47798d")
-	sky_mat.sky_horizon_color=Color("#c1d9cb")
+	sky_mat.sky_top_color=Color("#146095") if coast else Color("#285779")
+	sky_mat.sky_horizon_color=Color("#96cddd")
+	sky_mat.sky_curve=0.36
+	sky_mat.sun_angle_max=8.0
 	sky_mat.ground_bottom_color=Color("#43584c")
 	sky_mat.ground_horizon_color=Color("#a6bba9")
 	sky.sky_material=sky_mat
 	e.sky=sky
 	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color=Color("#c8dcd4")
-	e.ambient_light_energy=0.52
-	e.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+	e.ambient_light_color=Color("#d0e3f0")
+	e.ambient_light_energy=0.39
+	e.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
+	e.tonemap_mode=Environment.TONE_MAPPER_LINEAR
 	e.fog_enabled=true
-	e.fog_light_color=Color("#a0b7ad")
+	e.fog_light_color=Color("#8bb8c2")
+	e.fog_sky_affect=0.08
 	e.fog_density=0.0035 if coast else 0.007
 	env.environment=e
 	terrain.add_child(env)
 	var sun=DirectionalLight3D.new()
 	sun.rotation_degrees=Vector3(-48,-35,0)
 	sun.light_color=Color("#fff1d2")
-	sun.light_energy=1.05
+	sun.light_energy=0.72
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=45.0
 	terrain.add_child(sun)
