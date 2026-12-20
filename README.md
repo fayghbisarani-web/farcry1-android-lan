@@ -1,15 +1,20 @@
-# Verdant Frontier — Android LAN FPS (v0.4.1)
+# Verdant Frontier — Android LAN FPS (v0.5.0)
 
 An independent, original jungle arena. Repository name retained from the owner's initial setup. No Far Cry source, characters, art, maps, music, or other proprietary content are included.
 
 ## Signal Run
-Choose PLAY SOLO for the offline mission on Relay Cay. Use AIM to tag visible guards for 8 seconds, scout the upper deck to the west or the beach to the east, then stay within 2.8 m of the radio for 1.4 seconds. Follow the new marker to the orange flags and hold there to finish. Kills are optional. Breaking line of sight allows health recovery. This mission is solo only. The new island also works as a competitive LAN map.
+Choose PLAY SOLO for the offline mission on Relay Cay. Tap the sight to tag visible guards for 8 seconds, scout the upper deck to the west or the beach to the east, then stay within 2.8 m of the radio for 1.4 seconds. Follow the new marker to the orange flags and hold there to finish. Kills are optional. Breaking line of sight allows health recovery. This mission is solo only. The new island also works as a competitive LAN map.
 
 ## Play on a computer
 1. Install Godot 4.8 (standard edition).
 2. Open `project.godot` and press F5.
 3. Pick **Relay Cay**, **Green Refuge** or **Tidal Watch**, then choose **Target practice**, **Host LAN match**, or **Join LAN**.
-4. Mouse to look, WASD to move, left mouse to shoot, right mouse to zoom, Space to jump, R to reload, Escape to return. Use `-- --touch` after launching from the command line to show touch HUD for testing.
+4. Mouse to look, WASD to move, left mouse to shoot, right mouse to zoom, Space to jump, R to reload, Q to cycle weapons, Escape to return. Use `-- --touch` after launching from the command line to show touch HUD for testing.
+
+## Field Armory
+Target practice unlocks all four weapons immediately. Signal Run and LAN matches start with the rifle (24) and pistol (12). Walk within 1.67 m of a blue sniper (6) or amber LMG (60) case to equip it. Each map has six supply points. Every player has their own pickups and keeps unlocked weapons on respawn. Switching cancels an unfinished reload and preserves rounds in the other magazines.
+
+The right-side icons are a sight (zoom), streaking round (fire), jumping figure, magazine with a circular arrow (reload), and two opposite arrows (cycle). One tap on the sight enables tracking, a second returns to normal. Hold and drag fire to track a moving target. The lower strip shows the active weapon, current ammunition, capacity and unlocked slots. Running out while holding fire triggers an automatic reload.
 
 ## Android debug APK
 The automated build uses the official Godot 4.8 binaries and template SHA-256 digests, JDK 17, Android SDK 36, and build tools 36.1.0. See `tooling/build_android.sh`. Once the workflow is running and successful, download the **VerdantFrontier-Android-debug** artifact from GitHub Actions and extract the APK. The temporary debug signing key is not a production key. Different CI runs may produce differently signed APKs; uninstall the old debug APK before replacing it if necessary (its local data is deleted).
@@ -36,17 +41,18 @@ The preset declares network permissions needed for local sockets even when inter
 ```bash
 godot --headless --path . --script tests/smoke.gd -- offline
 godot --headless --path . --fixed-fps 60 --script tests/operation.gd
+godot --headless --path . --fixed-fps 60 --script tests/gear.gd
 MODE=0 MAP=green_refuge PORT=27901 bash tests/run_lan.sh
 MODE=1 MAP=tidal_watch PORT=27902 bash tests/run_lan.sh
 MODE=2 MAP=relay_cay PORT=27903 bash tests/run_lan.sh
 ```
-Each LAN test runs one host and seven local clients on loopback; the checks cover roster, team assignment, map matching, movement replication and graceful disconnect. This is not a test of eight physical phones. Device connectivity, latency, touch responsiveness, GPU performance and APK installation need further validation. Follow the [Persian device test checklist](docs/DEVICE_TEST_FA.md).
+Each LAN test runs one host and seven local clients on loopback; the checks cover roster, team assignment, map matching, movement replication, switching to the pistol, ammo replication and graceful disconnect. This is not a test of eight physical phones. Device connectivity, latency, touch responsiveness, GPU performance and APK installation need further validation. Follow the [Persian device test checklist](docs/DEVICE_TEST_FA.md).
 
 ## Map updates
 The map catalog is in `scripts/catalog.gd`; data is in `maps/*.json`. To add a map, provide unique ID/name, description, seed, extent, trees, biome and exactly eight spawn points, add its ID to the catalog, and build a new package. Preserve existing map IDs. Increase the protocol for network-incompatible changes and package version/code for APK updates; every device must use the same compatible build. No remote download of maps is implemented.
 
 ## Scope and next milestones
 - Three original procedural low-poly environments with outposts, tree canopies, palm foliage, containers and coastal scenery.
-- One fictional rifle with detailed stylized first-person and equipped third-person models, simple character outfits, team-color accents, recoil/muzzle light, ammo/reload, health, scoring, respawn and stationary training targets.
-- Touch joystick, aim zoom, drag-to-track fire, jump and reload; desktop controls.
+- Four fictional weapons with separate first-person and shared third-person models, animated equipment, team-color accents, recoil/muzzle light, ammo/reload, health, scoring, respawn and stationary training targets.
+- Touch joystick, aim zoom, drag-to-track fire, jump, switch and reload; desktop controls.
 - Still needed: verify installation on physical devices, physical hotspot test and GPU profiling; refine animation, sound, visuals, round/scoreboard and a full original campaign. Graphics remain prototype-grade.

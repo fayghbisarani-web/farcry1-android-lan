@@ -41,6 +41,8 @@ func run() -> void:
 		if i>0: game.gear_action(true)
 		for j in range(19): await physics_frame
 		await capture(["rifle","pistol","lmg","sniper"][i])
+	game.touch.scoped=true
+	await capture("zoom")
 	game.shoot(game.players[1])
 	game.gear_action(false)
 	for j in range(40): await physics_frame

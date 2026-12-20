@@ -53,16 +53,17 @@ func change(index: int,instant:=false) -> void:
 	held=Gear.world_weapon(index)
 	held.add_child(Gear.part(index,"Hands"))
 	layer.add_child(held)
-	origin=Vector3(0.188,-0.17,-0.415)
+	# Keep the rear sight clear of the touch controls at 16:9.
+	origin=Vector3(0.17,-0.175,-0.49)
 	rot=Vector3(2.4,8,-3.0)
 	if index==A.PISTOL:
-		origin=Vector3(0.117,-0.123,-0.355)
+		origin=Vector3(0.113,-0.12,-0.392)
 		rot=Vector3(4.0,12,-4.0)
 	elif index==A.SNIPER:
-		origin=Vector3(0.208,-0.216,-0.488)
+		origin=Vector3(0.143,-0.216,-0.629)
 		rot=Vector3(3.2,8.5,-4.5)
 	elif index==A.LMG:
-		origin=Vector3(0.21,-0.199,-0.45)
+		origin=Vector3(0.201,-0.19,-0.495)
 		rot=Vector3(2.8,8.0,-3.5)
 	draw_time=0 if instant else 0.25
 	recoil=0

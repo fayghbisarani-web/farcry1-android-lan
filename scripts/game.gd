@@ -291,7 +291,7 @@ func start_operation() -> bool:
 	add_player(1,0,0)
 	operation.start(arena)
 	enter_game()
-	host_label.text="Move to the radio and hold position. Use AIM to tag patrols."
+	host_label.text="Use the sight to tag guards. Hold position at the radio."
 	return true
 
 func finish_operation() -> void:
@@ -375,6 +375,8 @@ func enter_game() -> void:
 	if not touch.touch_enabled:
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 	host_label.text=str(arena.map_data["name"]).to_upper()+"   •   "+("TRAINING" if training else (("HOST  "+host_ips()+"  •  UDP "+str(PORT)) if hosting else "CLIENT   •   "+MODES[mode]))
+	if training and operation==null:
+		host_label.text+="   •   "+("Tap the two arrows to switch weapons." if touch.touch_enabled else "Press Q to switch weapons.")
 
 func request_exit() -> void:
 	if leaving: return
@@ -579,7 +581,7 @@ func read_input() -> Array:
 	var move: Vector2=touch.move
 	if not touch.touch_enabled:
 		move+=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
-	return [move.limit_length(),yaw,pitch,touch.firing or (not touch.touch_enabled and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)),touch.jumping or Input.is_key_pressed(KEY_SPACE)]
+	return [move.limit_length(),yaw,pitch,touch.take_fire() or (not touch.touch_enabled and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)),touch.take_jump() or Input.is_key_pressed(KEY_SPACE)]
 
 func _physics_process(delta: float) -> void:
 	if waiting:
@@ -648,8 +650,11 @@ func _physics_process(delta: float) -> void:
 		if supplies!=null: supplies.refresh(local,delta)
 		if gun.kind!=local.weapon:
 			sfx.play_cue("swap")
-			var prefix="PICKED UP   " if (last_inventory & (1<<local.weapon))==0 else ""
-			touch.notify_player(prefix+Arms.NAMES[local.weapon])
+			if (last_inventory & (1<<local.weapon))==0:
+				touch.notify_player("PICKED UP   "+Arms.NAMES[local.weapon])
+			else:
+				touch.message_time=0
+		if gun.kind!=local.weapon or local.reload_time>0 or local.health<=0:
 			touch.scoped=false
 			aiming=false
 			camera.fov=83

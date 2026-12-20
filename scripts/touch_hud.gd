@@ -20,6 +20,8 @@ var tags: Array[Vector2]=[]
 var move := Vector2.ZERO
 var firing := false
 var jumping := false
+var fire_tap := false
+var jump_tap := false
 var reloading := false
 var look_delta := Vector2.ZERO
 var move_id := -1
@@ -58,6 +60,8 @@ func reset() -> void:
 	look_delta=Vector2.ZERO
 	firing=false
 	jumping=false
+	fire_tap=false
+	jump_tap=false
 	reloading=false
 	queue_redraw()
 
@@ -75,9 +79,11 @@ func _input(event: InputEvent) -> void:
 			if p.distance_to(buttons[0])<55 and fire_id==-1:
 				fire_id=id
 				firing=true
+				fire_tap=true
 			elif p.distance_to(buttons[1])<45 and jump_id==-1:
 				jump_id=id
 				jumping=true
+				jump_tap=true
 			elif p.distance_to(buttons[2])<42 and reload_id==-1:
 				reload_id=id
 				reloading=true
@@ -117,6 +123,16 @@ func _input(event: InputEvent) -> void:
 func take_look() -> Vector2:
 	var result=look_delta
 	look_delta=Vector2.ZERO
+	return result
+
+func take_fire() -> bool:
+	var result=firing or fire_tap
+	fire_tap=false
+	return result
+
+func take_jump() -> bool:
+	var result=jumping or jump_tap
+	jump_tap=false
 	return result
 
 func notify_player(msg: String) -> void:
