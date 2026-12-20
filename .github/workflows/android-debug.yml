@@ -15,7 +15,7 @@ on:
       - '.github/workflows/android-debug.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: android-debug-${{ github.ref }}
   cancel-in-progress: true
@@ -40,3 +40,16 @@ jobs:
             build/VerdantFrontier-debug.apk.sha256
           if-no-files-found: error
           retention-days: 14
+      - name: Publish direct-download APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/VerdantFrontier-debug.apk build/VerdantFrontier_v0.2_Android.apk
+          if gh release view v0.2.0-debug >/dev/null 2>&1; then
+            gh release upload v0.2.0-debug build/VerdantFrontier_v0.2_Android.apk --clobber
+          else
+            gh release create v0.2.0-debug build/VerdantFrontier_v0.2_Android.apk \
+              --target "$GITHUB_SHA" \
+              --title "Verdant Frontier v0.2 Android test" \
+              --notes "Experimental Android build for installation and LAN testing. This is not a production release."
+          fi
