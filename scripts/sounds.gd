@@ -3,7 +3,7 @@ extends Node
 const RATE=22050
 var voices={}
 func _ready() -> void:
-	for cue in ["shot","hit","hurt","sync","finish","load"]:
+	for cue in ["shot","hit","hurt","sync","finish","load","pistol","burst","marksman","swap"]:
 		var voice=AudioStreamPlayer.new()
 		voice.max_polyphony=3
 		voice.volume_db=-8
@@ -28,6 +28,10 @@ func clip(cue: String) -> AudioStreamWAV:
 		filtered=filtered*0.7+noise*0.3
 		var sample=0.0
 		match cue:
+			"pistol": sample=(filtered+0.52*sin(TAU*164*t)+noise*0.5)*exp(-29*t)
+			"burst": sample=(filtered*1.35+0.41*sin(TAU*105*t)+noise*0.24)*exp(-33*t)
+			"marksman": sample=(filtered*1.45+0.64*sin(TAU*(60+140*exp(-44*t))*t))*exp(-12*t)+noise*0.52*exp(-62*t)
+			"swap": sample=(filtered+0.3*sin(TAU*680*t))*exp(-60*t)
 			"shot": sample=(filtered*1.6+0.46*sin(TAU*(82+125*exp(-38*t))*t))*exp(-20*t)+noise*0.3*exp(-90*t)
 			"hit": sample=(sin(TAU*1220*t)+sin(TAU*1660*t))*0.32*exp(-32*t)
 			"hurt": sample=(filtered+0.4*sin(TAU*65*t))*exp(-13*t)

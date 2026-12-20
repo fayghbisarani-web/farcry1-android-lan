@@ -1,0 +1,107 @@
+extends SubViewportContainer
+## A small, independent weapon pass prevents near walls obscuring the hands.
+const Gear=preload("res://scripts/equipment.gd")
+const A=preload("res://scripts/armory.gd")
+var layer=SubViewport.new()
+var held: Node3D
+var muzzle: MeshInstance3D
+var pulse: OmniLight3D
+var kind:=-1
+var recoil:=0.0
+var draw_time:=0.0
+var gait:=0.0
+var walk:=0.0
+var origin:=Vector3.ZERO
+var rot:=Vector3.ZERO
+
+func _ready() -> void:
+	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.own_world_3d=true
+	layer.transparent_bg=true
+	layer.handle_input_locally=false
+	layer.disable_3d=false
+	layer.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
+	stretch=true
+	add_child(layer)
+	var eye=Camera3D.new()
+	eye.fov=57
+	eye.near=0.02
+	eye.far=4
+	eye.environment=Environment.new()
+	eye.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	eye.environment.ambient_light_color=Color("#bdd3ed")
+	eye.environment.ambient_light_energy=0.57
+	layer.add_child(eye)
+	var key=DirectionalLight3D.new()
+	key.rotation_degrees=Vector3(-46,-46,0)
+	key.light_color=Color("#fff5d8")
+	key.light_energy=0.98
+	layer.add_child(key)
+	var rim=DirectionalLight3D.new()
+	rim.rotation_degrees=Vector3(-22,148,0)
+	rim.light_color=Color("#a3d8ff")
+	rim.light_energy=0.74
+	layer.add_child(rim)
+	visibility_changed.connect(func(): layer.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE if is_visible_in_tree() else SubViewport.UPDATE_DISABLED)
+
+func change(index: int,instant:=false) -> void:
+	if is_instance_valid(held):
+		held.hide()
+		held.queue_free()
+	kind=index
+	held=Gear.world_weapon(index)
+	held.add_child(Gear.part(index,"Hands"))
+	layer.add_child(held)
+	origin=Vector3(0.188,-0.17,-0.415)
+	rot=Vector3(2.4,8,-3.0)
+	if index==A.PISTOL:
+		origin=Vector3(0.117,-0.123,-0.355)
+		rot=Vector3(4.0,12,-4.0)
+	elif index==A.SNIPER:
+		origin=Vector3(0.208,-0.216,-0.488)
+		rot=Vector3(3.2,8.5,-4.5)
+	elif index==A.LMG:
+		origin=Vector3(0.21,-0.199,-0.45)
+		rot=Vector3(2.8,8.0,-3.5)
+	draw_time=0 if instant else 0.25
+	recoil=0
+	muzzle=MeshInstance3D.new()
+	var shape=SphereMesh.new()
+	shape.radial_segments=7
+	shape.rings=3
+	muzzle.mesh=shape
+	var tint=StandardMaterial3D.new()
+	tint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	tint.albedo_color=Color("#ffe69d")
+	muzzle.material_override=tint
+	muzzle.position=Vector3(0,0.017,[-0.648,-0.222,-0.748,-0.838][index])
+	muzzle.scale=Vector3(0.071,0.063,0.159)
+	muzzle.hide()
+	held.add_child(muzzle)
+	pulse=OmniLight3D.new()
+	pulse.light_color=Color("#ffac52")
+	pulse.omni_range=0.9
+	pulse.position=muzzle.position+Vector3(0,0.08,0.08)
+	pulse.light_energy=0
+	held.add_child(pulse)
+	held.position=origin
+	held.rotation_degrees=rot
+
+func step(player,aim: bool,moving: bool,dt: float) -> void:
+	if player.weapon!=kind: change(player.weapon)
+	var loading=player.reload_time>0
+	visible=player.health>0 and (not aim or loading)
+	draw_time=maxf(draw_time-dt,0)
+	recoil=move_toward(recoil,0.0,dt*7.0)
+	walk=move_toward(walk,1.0 if moving else 0.0,dt*6.0)
+	gait+=dt*(2.4+walk*7.6)
+	var mag=clampf(1.0-player.reload_time/A.RELOAD[kind],0,1)
+	var roll=sin(PI*mag) if loading else 0.0
+	var draw=draw_time*4.0
+	held.position=origin+Vector3(sin(gait)*walk*0.009,cos(gait*2)*walk*0.008+sin(gait)*0.0015,0)
+	held.position+=Vector3(-0.104*roll,-0.18*draw+0.032*roll,0.043*recoil-0.085*roll)
+	held.rotation_degrees=rot+Vector3(recoil*5.8+roll*14-draw*26,roll*18,-roll*54-draw*16)
+	held.get_node("Magazine").position.y=-0.26*roll*roll
+	muzzle.visible=recoil>A.KICK[kind]-0.245
+	pulse.light_energy=1.2 if muzzle.visible else 0.0

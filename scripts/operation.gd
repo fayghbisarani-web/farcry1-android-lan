@@ -32,10 +32,10 @@ func clear() -> void:
 func objective() -> Vector3:
 	return Island.EXIT if carrying else Island.RADIO
 
-func hurt(target) -> bool:
+func hurt(target,damage: int) -> bool:
 	for g in guards:
 		if g.body==target and target.health>0:
-			target.health-=25
+			target.health=maxi(0,target.health-damage)
 			g.alert=1.0
 			g.tag=3.0
 			if target.health==0:

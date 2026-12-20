@@ -49,16 +49,17 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
       - name: Publish direct-download APK
+        if: "!contains(github.event.head_commit.message, '[preview]')"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/VerdantFrontier-debug.apk build/VerdantFrontier_v0.4.1_Android.apk
-          sha256sum build/VerdantFrontier_v0.4.1_Android.apk
-          if gh release view v0.4.1-debug >/dev/null 2>&1; then
+          cp build/VerdantFrontier-debug.apk build/VerdantFrontier_v0.5.0_Android.apk
+          sha256sum build/VerdantFrontier_v0.5.0_Android.apk
+          if gh release view v0.5.0-debug >/dev/null 2>&1; then
             echo "Preserving the existing signed build. Bump the version before publishing again."
             exit 0
           fi
-          gh release create v0.4.1-debug build/VerdantFrontier_v0.4.1_Android.apk \
+          gh release create v0.5.0-debug build/VerdantFrontier_v0.5.0_Android.apk \
             --target "$GITHUB_SHA" --prerelease \
-            --title "Verdant Frontier 0.4.1 | Signal Run" \
-            --notes "Android field test with rebalanced island lighting, terrain detail and higher contrast controls. Pick PLAY SOLO for a new original mission on Relay Cay. Use AIM to mark guards, approach the radio, then extract at the orange flags. Local matches require version 0.4 on every device. Temporary debug signing key. Physical hotspot testing pending."
+            --title "Verdant Frontier 0.5.0 | Field Armory" \
+            --notes "Choose Target practice to try the rifle, pistol, LMG and sniper. In Signal Run and LAN matches, start with two weapons and walk over glowing supply cases to get the rest. The two-arrow icon cycles weapons. Use version 0.5.0 on all devices. Temporary debug signing key. Physical hotspot testing pending."

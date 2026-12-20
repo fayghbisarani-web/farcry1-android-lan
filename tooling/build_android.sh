@@ -55,6 +55,7 @@ SETTINGS
 "$GODOT" --headless --path . --editor --import --quit
 "$GODOT" --headless --path . --script tests/smoke.gd -- offline
 "$GODOT" --headless --path . --fixed-fps 60 --script tests/operation.gd
+"$GODOT" --headless --path . --fixed-fps 60 --script tests/gear.gd
 GODOT="$GODOT" PORT=27901 MODE=0 MAP=green_refuge bash tests/run_lan.sh
 GODOT="$GODOT" PORT=27902 MODE=1 MAP=tidal_watch bash tests/run_lan.sh
 GODOT="$GODOT" PORT=27903 MODE=2 MAP=relay_cay bash tests/run_lan.sh

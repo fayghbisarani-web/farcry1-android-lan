@@ -39,60 +39,80 @@ static func tube(parent: Node3D, pos: Vector3, radius: float, length: float, m: 
 	c.radial_segments=8
 	return mesh(parent,c,pos,m,rot)
 
-static func rifle() -> Node3D:
-	var gun=Node3D.new()
-	var dark=material(Color("#252d31"),0.25)
-	var alloy=material(Color("#657274"),0.38)
-	var grip=material(Color("#151c1c"))
-	var trim=material(Color("#8ab9ac"),0.2)
-	box(gun,Vector3(0,0,0),Vector3(0.13,0.12,0.40),dark)
-	box(gun,Vector3(0,0.048,-0.05),Vector3(0.095,0.048,0.34),alloy)
-	box(gun,Vector3(0,0,-0.31),Vector3(0.14,0.10,0.22),dark)
-	for z in [-0.39,-0.32,-0.25]:
-		box(gun,Vector3(0,0.052,z),Vector3(0.155,0.018,0.022),alloy)
-	tube(gun,Vector3(0,0,-0.48),0.025,0.14,alloy,Vector3(90,0,0))
-	tube(gun,Vector3(0,0,-0.54),0.039,0.05,dark,Vector3(90,0,0))
-	box(gun,Vector3(0,-0.12,-0.04),Vector3(0.09,0.18,0.105),grip,Vector3(-8,0,0))
-	box(gun,Vector3(0,-0.09,0.12),Vector3(0.075,0.15,0.065),grip,Vector3(14,0,0))
-	box(gun,Vector3(0,-0.02,0.25),Vector3(0.12,0.115,0.20),alloy)
-	box(gun,Vector3(0,0.095,-0.14),Vector3(0.09,0.052,0.075),dark)
-	box(gun,Vector3(0,0.10,-0.08),Vector3(0.055,0.025,0.015),trim)
-	for side in [-1,1]:
-		box(gun,Vector3(0.038*side,0.123,-0.14),Vector3(0.014,0.056,0.052),grip)
-		box(gun,Vector3(0.038*side,0.143,-0.113),Vector3(0.009,0.008,0.006),trim)
-		box(gun,Vector3(0.066*side,0.003,0.04),Vector3(0.006,0.056,0.155),grip)
-	for i in range(6):
-		box(gun,Vector3(0,0.075,0.1-i*0.027),Vector3(0.104,0.012,0.015),grip)
-	box(gun,Vector3(0,0.088,-0.407),Vector3(0.014,0.074,0.018),grip)
-	box(gun,Vector3(0,0.12,-0.395),Vector3(0.012,0.012,0.007),material(Color("#f28a36")))
-	return gun
+const Model=preload("res://scripts/equipment.gd")
+const TEAM_COLORS=["#32cfca","#ffb14d","#b79bff","#fd6a4d","#d3ed71","#5eb4fc","#de8451","#82d294"]
+static var outfits={}
+
+static func outfit(team: int) -> ArrayMesh:
+	if outfits.has(team): return outfits[team]
+	var m=Model.new()
+	var uniform=Color("#545d47") if team!=3 else Color("#645446")
+	var accent=Color(TEAM_COLORS[posmod(team,TEAM_COLORS.size())])
+	var webbing=Color("#80765b")
+	var armor=Color("#27373b")
+	var dark=Model.INK
+	# All dimensions are local to the upper body pivot at chest height.
+	m.oval(Vector3(0,-0.05,0),Vector3(0.48,0.65,0.34),uniform)
+	m.slab(Vector3(0,0.012,0),Vector3(0.46,0.411,0.352),armor,Vector3.ZERO,0.57)
+	m.slab(Vector3(0,-0.025,0.187),Vector3(0.35,0.373,0.152),uniform,Vector3.ZERO,0.47)
+	m.slab(Vector3(0,0.058,0.266),Vector3(0.26,0.053,0.012),accent)
+	m.slab(Vector3(0,0.117,-0.178),Vector3(0.27,0.055,0.018),accent)
+	m.slab(Vector3(0,-0.235,0),Vector3(0.438,0.074,0.321),dark)
+	for x in [-0.119,0,0.119]:
+		m.slab(Vector3(x,-0.068,-0.186),Vector3(0.103,0.171,0.079),webbing)
+		m.slab(Vector3(x,-0.017,-0.222),Vector3(0.105,0.058,0.024),uniform)
+		m.slab(Vector3(x,-0.04,-0.235),Vector3(0.025,0.032,0.014),dark)
+	# Collar, face wrap, visor and helmet with side guards.
+	m.cylinder(Vector3(0,0.235,0),0.135,0.132,uniform,Vector3.ZERO)
+	m.oval(Vector3(0,0.404,-0.02),Vector3(0.291,0.352,0.302),dark)
+	m.slab(Vector3(0,0.376,-0.11),Vector3(0.232,0.177,0.168),armor,Vector3.ZERO,0.62)
+	m.oval(Vector3(0,0.515,-0.018),Vector3(0.373,0.256,0.399),uniform)
+	m.slab(Vector3(0,0.512,-0.11),Vector3(0.36,0.042,0.262),dark)
+	m.slab(Vector3(0,0.575,-0.17),Vector3(0.072,0.08,0.036),armor)
+	m.slab(Vector3(0,0.451,-0.166),Vector3(0.302,0.091,0.077),dark,Vector3.ZERO,0.65)
+	for s in [-1,1]:
+		m.slab(Vector3(s*0.069,0.452,-0.206),Vector3(0.124,0.061,0.012),accent,Vector3(0,s*-7,0),0.55)
+		m.slab(Vector3(s*0.069,0.469,-0.216),Vector3(0.107,0.009,0.008),Color("#c1e7df"))
+		m.oval(Vector3(s*0.155,0.43,-0.01),Vector3(0.081,0.16,0.135),armor)
+		m.slab(Vector3(s*0.16,0.123,-0.142),Vector3(0.062,0.234,0.1),webbing,Vector3(0,0,s*-7))
+		var shoulder=Vector3(s*0.262,0.127,-0.03)
+		m.oval(shoulder,Vector3(0.207,0.255,0.255),uniform)
+		m.cylinder(shoulder+Vector3(0,-0.054,-0.025),0.107,0.074,accent,Vector3(25,0,0))
+		var elbow=Vector3(s*0.313,-0.1,-0.184)
+		var wrist=Vector3(0.124,0.038,-0.34) if s>0 else Vector3(0.058,0.07,-0.629)
+		m.oval((shoulder+elbow)/2,Vector3(0.172,0.361,0.172),uniform,Vector3(34,0,s*12))
+		m.oval(elbow,Vector3(0.171,0.161,0.177),dark)
+		var rot=Basis.looking_at(wrist-elbow).get_euler()*180/PI
+		m.oval((wrist+elbow)*0.5,Vector3(0.151,0.144,wrist.distance_to(elbow)+0.097),uniform,rot)
+		m.slab(wrist.lerp(elbow,0.24),Vector3(0.145,0.13,0.058),armor,rot,0.53)
+		m.oval(wrist,Vector3(0.132,0.137,0.146),dark)
+	outfits[team]=m.finish()
+	return outfits[team]
+
+static func leg(side: int) -> ArrayMesh:
+	var key=side+12
+	if outfits.has(key): return outfits[key]
+	var m=Model.new()
+	m.oval(Vector3(0,-0.164,0),Vector3(0.207,0.454,0.228),Model.OLIVE)
+	m.slab(Vector3(0.073*side,-0.145,0),Vector3(0.114,0.171,0.172),Model.GLOVE)
+	m.cylinder(Vector3(0,-0.498,0.012),0.083,0.361,Model.OLIVE,Vector3(-6,0,0),1.16)
+	m.oval(Vector3(0,-0.369,-0.066),Vector3(0.176,0.183,0.123),Model.BODY)
+	m.slab(Vector3(0,-0.641,0.014),Vector3(0.172,0.205,0.187),Model.RUBBER)
+	m.slab(Vector3(0,-0.739,-0.042),Vector3(0.182,0.118,0.302),Model.INK,Vector3.ZERO,0.51)
+	outfits[key]=m.finish()
+	return outfits[key]
 
 static func character(team: int) -> Node3D:
 	var model=Node3D.new()
-	var colors=[Color("#51c2b9"),Color("#e4a95c"),Color("#a8a2e9"),Color("#e07987"),Color("#d0d5a7"),Color("#69a3c8"),Color("#ad805f"),Color("#a2ca85")]
-	var uniform=material(Color("#535d4d"))
-	var team_mat=material(colors[posmod(team,colors.size())])
-	var armor=material(Color("#27373b"))
-	var face=material(Color("#ad8869"))
-	var boots=material(Color("#303a38"))
-	ball(model,Vector3(0,1.08,0),0.28,0.64,uniform,Vector3(1,1,0.66))
-	box(model,Vector3(0,1.12,-0.12),Vector3(0.42,0.42,0.18),armor)
-	box(model,Vector3(0,1.31,-0.225),Vector3(0.36,0.075,0.03),team_mat)
-	box(model,Vector3(0,1.10,0.19),Vector3(0.34,0.39,0.16),armor)
-	ball(model,Vector3(0,1.57,0),0.14,0.25,face)
-	ball(model,Vector3(0,1.66,0),0.18,0.16,armor)
-	box(model,Vector3(0,1.60,-0.126),Vector3(0.23,0.075,0.045),team_mat)
-	for sign in [-1,1]:
-		var hip=Node3D.new()
-		hip.name="Left" if sign<0 else "Right"
-		hip.position=Vector3(sign*0.135,0.79,0)
+	var upper=MeshInstance3D.new()
+	upper.name="Upper"
+	upper.mesh=outfit(team)
+	upper.position.y=1.15
+	model.add_child(upper)
+	for s in [-1,1]:
+		var hip=MeshInstance3D.new()
+		hip.name="Left" if s<0 else "Right"
+		hip.mesh=leg(s)
+		hip.position=Vector3(s*0.122,0.8,0)
 		model.add_child(hip)
-		box(hip,Vector3(0,-0.37,0),Vector3(0.20,0.65,0.22),uniform)
-		box(hip,Vector3(0,-0.67,-0.06),Vector3(0.21,0.18,0.3),boots)
-		box(model,Vector3(sign*0.32,1.12,-0.06),Vector3(0.14,0.39,0.15),uniform,Vector3(-24,0,sign*10))
-		box(model,Vector3(sign*0.24,0.94,-0.26),Vector3(0.13,0.15,0.29),armor)
-	var weapon=rifle()
-	model.add_child(weapon)
-	weapon.position=Vector3(0.20,1.04,-0.35)
-	weapon.scale=Vector3.ONE*0.85
 	return model

@@ -141,6 +141,10 @@ func run() -> void:
 			await create_timer(0.7).timeout
 			game.touch.move=Vector2.ZERO
 			require(game.players[game.local_id()].position.distance_to(initial)>0.5,"input replicated through host")
+			game.gear_action(true)
+			await create_timer(0.45).timeout
+			require(game.players[game.local_id()].weapon==1,"client switched to pistol via host")
+			require(game.players[game.local_id()].ammo==12,"client received pistol magazine")
 		await create_timer(0.5).timeout
 		game.request_exit()
 		var leave_deadline=Time.get_ticks_msec()+5000

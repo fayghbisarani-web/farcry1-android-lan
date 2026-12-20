@@ -36,5 +36,21 @@ func run() -> void:
 	game.yaw=-0.76
 	game.pitch=-0.14
 	await capture("ridge")
+	game.start_training()
+	for i in range(4):
+		if i>0: game.gear_action(true)
+		for j in range(19): await physics_frame
+		await capture(["rifle","pistol","lmg","sniper"][i])
+	game.shoot(game.players[1])
+	game.gear_action(false)
+	for j in range(40): await physics_frame
+	await capture("reload")
+	game.start_operation()
+	game.players[1].position=Vector3(0,0.05,12.5)
+	game.operation.guards[0].body.position=Vector3(0,0.05,9)
+	game.operation.guards[0].body.rotation.y=PI
+	game.pitch=-0.16
+	game.touch.scoped=true
+	await capture("guard")
 	game.end_session("test")
 	quit(1 if failed else 0)

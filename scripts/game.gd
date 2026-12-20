@@ -1,5 +1,5 @@
 extends Node
-## Verdant Frontier v0.4. Offline operation and host-authoritative LAN.
+## Verdant Frontier v0.5. Offline operation and host-authoritative LAN.
 const Operation=preload("res://scripts/operation.gd")
 const Sounds=preload("res://scripts/sounds.gd")
 const Arena = preload("res://scripts/arena.gd")
@@ -7,8 +7,11 @@ const Fighter = preload("res://scripts/fighter.gd")
 const Touch = preload("res://scripts/touch_hud.gd")
 const Catalog=preload("res://scripts/catalog.gd")
 const Visuals=preload("res://scripts/visuals.gd")
+const Arms=preload("res://scripts/armory.gd")
+const Viewmodel=preload("res://scripts/viewmodel.gd")
+const Supplies=preload("res://scripts/supplies.gd")
 const PORT = 27888
-const PROTOCOL = 4
+const PROTOCOL = 5
 const MAX_PLAYERS = 8
 const MENU_SIZE = Vector2(520,674)
 const MODES = ["Free for all","Pairs (2 per team)","Squads (4 per team)"]
@@ -44,8 +47,9 @@ var leave_queue: Array[int]=[]
 var leave_tick:=0.0
 var wait_time := 0.0
 var flash := 0.0
-var gun: Node3D
-var shot_light: OmniLight3D
+var gun=Viewmodel.new()
+var supplies
+var last_inventory:=Arms.START
 var targets: Array = []
 var training_hits := 0
 var operation
@@ -56,7 +60,7 @@ var summary: Label
 var prior_hp:=100
 var loading:=false
 var leave_timeout:=0.0
-var action_latch:=[false,false,false]
+var action_latch:=[false,false]
 
 func _ready() -> void:
 	add_child(sfx)
@@ -72,19 +76,6 @@ func _ready() -> void:
 	arena.add_child(camera)
 	camera.fov=83
 	camera.near=0.07
-	gun=Visuals.rifle()
-	gun.position=Vector3(0.29,-0.23,-0.57)
-	camera.add_child(gun)
-	# Forearms are a separate stylized first-person model.
-	var gloves=Visuals.material(Color("#38473d"))
-	Visuals.box(gun,Vector3(0.09,-0.11,0.12),Vector3(0.15,0.14,0.27),gloves,Vector3(-10,0,-12))
-	Visuals.box(gun,Vector3(-0.085,-0.08,-0.28),Vector3(0.13,0.12,0.26),gloves,Vector3(12,0,14))
-	shot_light=OmniLight3D.new()
-	shot_light.light_color=Color("#f8ae52")
-	shot_light.omni_range=2.2
-	shot_light.light_energy=0.0
-	shot_light.position=Vector3(0.29,-0.23,-1.05)
-	camera.add_child(shot_light)
 	build_ui()
 	select_map(arena.map_id)
 	get_viewport().size_changed.connect(fit_menu)
@@ -165,7 +156,7 @@ func build_ui() -> void:
 	menu_panel.add_child(stack)
 	stack.layout_direction=Control.LAYOUT_DIRECTION_LTR
 	stack.add_theme_constant_override("separation",8)
-	label("RECON   /   01      •      FIELD TEST   0.4.1",stack,15).add_theme_color_override("font_color",Color("#7dddd0"))
+	label("RECON   /   01      •      FIELD TEST   0.5.0",stack,15).add_theme_color_override("font_color",Color("#7dddd0"))
 	label("VERDANT FRONTIER",stack,36)
 	var solo=button("PLAY SOLO   /   Signal Run",stack,start_operation)
 	solo.custom_minimum_size.y=60
@@ -211,7 +202,10 @@ func build_ui() -> void:
 	canvas.add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	hud.add_child(gun)
 	touch=Touch.new()
+	touch.cycle_pressed.connect(func(): gear_action(true))
+	touch.reload_pressed.connect(func(): gear_action(false))
 	hud.add_child(touch)
 	touch.touch_enabled=OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
 	var header=HBoxContainer.new()
@@ -316,6 +310,7 @@ func start_training(id: String="") -> bool:
 	hosting=true
 	mode=0
 	add_player(1,0,0)
+	players[1].inventory=Arms.ALL
 	var line_z=22 if arena.map_id=="relay_cay" else -12
 	players[1].position=Vector3(0,0.05,line_z+7)
 	yaw=0
@@ -367,6 +362,12 @@ func enter_game() -> void:
 	menu.hide()
 	hud.show()
 	camera.current=true
+	last_inventory=Arms.ALL if training and operation==null else Arms.START
+	if not training or operation!=null:
+		supplies=Supplies.new()
+		arena.add_child(supplies)
+		supplies.setup(arena.map_id)
+	gun.change(Arms.RIFLE,true)
 	gun.show()
 	if players.has(local_id()):
 		camera.position=players[local_id()].position+Vector3.UP*1.6
@@ -392,6 +393,10 @@ func leave_request() -> void:
 		leave_queue.append(id)
 
 func end_session(message: String) -> void:
+	if supplies!=null:
+		supplies.hide()
+		supplies.queue_free()
+		supplies=null
 	if operation!=null:
 		operation.clear()
 		operation=null
@@ -509,12 +514,12 @@ func welcome(match_mode: int, id: String, map_hash: String) -> void:
 	enter_game()
 
 @rpc("any_peer","call_remote","unreliable_ordered")
-func receive_input(movement: Vector2, new_yaw: float, new_pitch: float, fire: bool, jump: bool, reload: bool) -> void:
+func receive_input(movement: Vector2, new_yaw: float, new_pitch: float, fire: bool, jump: bool) -> void:
 	if not hosting: return
 	if not movement.is_finite() or not is_finite(new_yaw) or not is_finite(new_pitch): return
-	apply_input(multiplayer.get_remote_sender_id(),movement,new_yaw,new_pitch,fire,jump,reload)
+	apply_input(multiplayer.get_remote_sender_id(),movement,new_yaw,new_pitch,fire,jump)
 
-func apply_input(id: int, movement: Vector2, new_yaw: float, new_pitch: float, fire: bool, jump: bool, reload: bool) -> void:
+func apply_input(id: int, movement: Vector2, new_yaw: float, new_pitch: float, fire: bool, jump: bool) -> void:
 	if not players.has(id): return
 	var p=players[id]
 	p.input_move=movement.limit_length()
@@ -522,8 +527,28 @@ func apply_input(id: int, movement: Vector2, new_yaw: float, new_pitch: float, f
 	p.pitch=clampf(new_pitch,-1.45,1.45)
 	p.fire_held=fire
 	p.jump_held=jump
-	p.reload_held=reload
 	p.input_age=0.0
+
+# Send one-shot actions reliably even for touches shorter than a physics tick.
+func gear_action(cycle: bool) -> void:
+	if not joined or leaving or not hud.visible or not players.has(local_id()): return
+	var p=players[local_id()]
+	if p.health<=0: return
+	if not cycle and p.ammo==Arms.SIZE[p.weapon]:
+		touch.notify_player("MAG FULL")
+		return
+	if hosting: apply_gear(1,cycle)
+	else: request_gear.rpc_id(1,cycle)
+
+@rpc("any_peer","call_remote","reliable")
+func request_gear(cycle: bool) -> void:
+	if hosting and not training:
+		apply_gear(multiplayer.get_remote_sender_id(),cycle)
+
+func apply_gear(id: int,cycle: bool) -> void:
+	if not players.has(id): return
+	if cycle: players[id].cycle()
+	else: players[id].reload_magazine()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not joined: return
@@ -531,8 +556,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		var speed=0.00094 if aiming else 0.0025
 		yaw-=event.relative.x*speed
 		pitch=clampf(pitch-event.relative.y*speed,-1.45,1.45)
-	if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
-		request_exit()
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_ESCAPE: request_exit()
+			KEY_Q: gear_action(true)
+			KEY_R: gear_action(false)
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -542,16 +570,16 @@ func _notification(what: int) -> void:
 func read_input() -> Array:
 	aiming=touch.scoped if touch.touch_enabled else Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	if not touch.touch_enabled: touch.scoped=aiming
-	camera.fov=32 if aiming else 83
-	gun.visible=not aiming
+	var kind=players[local_id()].weapon if players.has(local_id()) else Arms.RIFLE
+	camera.fov=Arms.ZOOM[kind] if aiming else 83
 	var look=touch.take_look()
-	var speed=0.0014 if aiming else 0.0038
+	var speed=0.0038*camera.fov/83.0
 	yaw=wrapf(yaw-look.x*speed,-PI,PI)
 	pitch=clampf(pitch-look.y*speed,-1.45,1.45)
 	var move: Vector2=touch.move
 	if not touch.touch_enabled:
 		move+=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
-	return [move.limit_length(),yaw,pitch,touch.firing or (not touch.touch_enabled and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)),touch.jumping or Input.is_key_pressed(KEY_SPACE),touch.reloading or Input.is_key_pressed(KEY_R)]
+	return [move.limit_length(),yaw,pitch,touch.firing or (not touch.touch_enabled and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)),touch.jumping or Input.is_key_pressed(KEY_SPACE)]
 
 func _physics_process(delta: float) -> void:
 	if waiting:
@@ -574,11 +602,11 @@ func _physics_process(delta: float) -> void:
 	var input=read_input()
 	send_tick+=delta
 	if hosting:
-		apply_input(1,input[0],input[1],input[2],input[3],input[4],input[5])
+		apply_input(1,input[0],input[1],input[2],input[3],input[4])
 	else:
-		for i in range(3): action_latch[i]=action_latch[i] or input[3+i]
+		for i in range(2): action_latch[i]=action_latch[i] or input[3+i]
 		if send_tick>=0.033:
-			receive_input.rpc_id(1,input[0],input[1],input[2],action_latch[0],action_latch[1],action_latch[2])
+			receive_input.rpc_id(1,input[0],input[1],input[2],action_latch[0],action_latch[1])
 			action_latch.fill(false)
 			send_tick=0.0
 	if hosting:
@@ -589,8 +617,7 @@ func _physics_process(delta: float) -> void:
 				if p.respawn_time<=0:
 					p.position=arena.spawn_point(slots[id])
 					p.health=100
-					p.ammo=24
-					p.reload_time=0
+					p.restock()
 					p.velocity=Vector3.ZERO
 					p.collision_layer=2
 					p.avatar.visible=id!=local_id()
@@ -600,8 +627,9 @@ func _physics_process(delta: float) -> void:
 						touch.scoped=false
 				continue
 			p.simulate(delta)
+			if supplies!=null: p.collect(supplies.caches)
 			p.animate_stride(delta)
-			if p.fire_held and p.input_age<0.65 and p.cooldown<=0 and p.reload_time<=0 and p.ammo>0:
+			if p.fire_held and p.input_age<0.65 and p.cooldown<=0 and p.switch_time<=0 and p.reload_time<=0 and p.ammo>0:
 				shoot(p)
 		tick+=delta
 		if tick>=0.05 and not training:
@@ -617,6 +645,16 @@ func _physics_process(delta: float) -> void:
 	var id=local_id()
 	if players.has(id):
 		var local=players[id]
+		if supplies!=null: supplies.refresh(local,delta)
+		if gun.kind!=local.weapon:
+			sfx.play_cue("swap")
+			var prefix="PICKED UP   " if (last_inventory & (1<<local.weapon))==0 else ""
+			touch.notify_player(prefix+Arms.NAMES[local.weapon])
+			touch.scoped=false
+			aiming=false
+			camera.fov=83
+		last_inventory=local.inventory
+		gun.step(local,aiming,input[0].length()>0.05,delta)
 		var desired_camera=local.position+Vector3.UP*1.6
 		if hosting or camera.position.distance_to(desired_camera)>8.0:
 			camera.position=desired_camera
@@ -632,11 +670,9 @@ func _physics_process(delta: float) -> void:
 		if local.reload_time>0 and not loading: sfx.play_cue("load")
 		loading=local.reload_time>0
 		prior_hp=local.health
-		if local.health<=0: gun.hide()
-		touch.track(camera,operation,delta)
-		stats.text="HP %03d   |   AMMO %02d   |   SCORE %d" % [local.health,local.ammo,local.score]
+		touch.track(camera,operation,delta,local)
+		stats.text="HP %03d   |   SCORE %d" % [local.health,local.score]
 		if local.health<=0: stats.text+="   RESPAWNING…"
-		elif local.reload_time>0: stats.text+="   RELOADING"
 		if operation!=null:
 			roster.text="02    /    REACH THE BEACH" if operation.carrying else "01    /    DOWNLOAD DATA"
 			roster.text+="\n"+("ALERT   •   Seek cover" if operation.alert_count>0 else "Undetected")
@@ -647,8 +683,6 @@ func _physics_process(delta: float) -> void:
 			var team_text="" if mode==0 else "    /    TEAM "+str(local.team+1)
 			roster.text="%d / 8 PLAYERS\n%s%s" % [players.size(),MODES[mode],team_text]
 	flash=maxf(0,flash-delta)
-	shot_light.light_energy=3.0 if flash>0 else 0.0
-	gun.position.z=lerpf(gun.position.z,-0.49 if flash>0 else -0.57,minf(delta*22,1.0))
 
 func damage_local(amount: int) -> void:
 	var player=players[1]
@@ -662,14 +696,15 @@ func damage_local(amount: int) -> void:
 func shoot(p: CharacterBody3D) -> void:
 	var confirmed=false
 	p.ammo-=1
-	p.cooldown=0.19
+	p.cooldown=Arms.DELAY[p.weapon]
+	var damage=Arms.DAMAGE[p.weapon]
 	var eye=p.position+Vector3.UP*1.6
 	var direction=Basis(Vector3.UP,p.aim_yaw)*Basis(Vector3.RIGHT,p.pitch)*Vector3.FORWARD
 	var query=PhysicsRayQueryParameters3D.create(eye,eye+direction*100,3,[p.get_rid()])
 	var hit=arena.get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		var victim=hit["collider"]
-		if operation!=null and operation.hurt(victim):
+		if operation!=null and operation.hurt(victim,damage):
 			confirmed=true
 			if victim.health==0: p.score+=1
 		elif victim in targets:
@@ -678,7 +713,7 @@ func shoot(p: CharacterBody3D) -> void:
 			p.score+=1
 		elif victim in players.values() and victim.health>0 and (mode==0 or victim.team!=p.team):
 			confirmed=true
-			victim.health=maxi(0,victim.health-25)
+			victim.health=maxi(0,victim.health-damage)
 			if victim.health==0:
 				p.score+=1
 				victim.deaths+=1
@@ -686,14 +721,15 @@ func shoot(p: CharacterBody3D) -> void:
 				victim.collision_layer=0
 				victim.avatar.hide()
 	if p.peer_id==1:
-		shot_feedback(confirmed)
+		shot_feedback(confirmed,p.weapon)
 	elif not training and peer_ready(p.peer_id):
-		shot_feedback.rpc_id(p.peer_id,confirmed)
+		shot_feedback.rpc_id(p.peer_id,confirmed,p.weapon)
 
 @rpc("authority","call_remote","unreliable")
-func shot_feedback(confirmed: bool) -> void:
+func shot_feedback(confirmed: bool,kind: int) -> void:
 	flash=0.055
-	sfx.play_cue("shot")
+	gun.recoil=Arms.KICK[kind]
+	sfx.play_cue(Arms.SOUNDS[kind])
 	if confirmed:
 		touch.hit_time=0.16
 		sfx.play_cue("hit")
@@ -710,7 +746,7 @@ func make_snapshot() -> Array:
 	var state=[]
 	for id in players:
 		var p=players[id]
-		state.append([id,slots[id],p.team,p.position,p.rotation.y,p.health,p.ammo,p.score,p.deaths,maxf(0,p.reload_time)])
+		state.append([id,slots[id],p.team,p.position,p.rotation.y,p.health,p.ammo,p.score,p.deaths,maxf(0,p.reload_time),p.weapon,p.inventory,p.pitch])
 	return state
 
 @rpc("authority","call_remote","unreliable_ordered")
@@ -728,6 +764,9 @@ func snapshot(state: Array) -> void:
 			pitch=0
 			touch.scoped=false
 		p.health=row[5]
+		p.inventory=row[11]
+		if p.weapon!=int(row[10]): p.show_weapon(int(row[10]))
+		p.pitch=row[12]
 		p.ammo=row[6]
 		p.score=row[7]
 		p.deaths=row[8]
