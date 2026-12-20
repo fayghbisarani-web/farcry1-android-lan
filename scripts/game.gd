@@ -104,10 +104,20 @@ func build_ui() -> void:
 	menu=Control.new()
 	canvas.add_child(menu)
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Android follows the device locale. On Persian/Arabic phones an inherited RTL
+	# layout mirrored the manually positioned menu almost completely off-screen.
+	# Keep the game UI spatially LTR and center it with anchors so it remains
+	# visible across aspect ratios and display cutouts.
+	menu.layout_direction=Control.LAYOUT_DIRECTION_LTR
 	var panel=PanelContainer.new()
+	panel.name="MainMenuPanel"
 	menu.add_child(panel)
-	panel.position=Vector2(28,20)
-	panel.custom_minimum_size=Vector2(520,675)
+	panel.layout_direction=Control.LAYOUT_DIRECTION_LTR
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left=-260
+	panel.offset_top=-337
+	panel.offset_right=260
+	panel.offset_bottom=337
 	var style=StyleBoxFlat.new()
 	style.bg_color=Color(0.055,0.10,0.11,0.94)
 	style.border_color=Color("#719883")
@@ -120,9 +130,10 @@ func build_ui() -> void:
 	panel.add_theme_stylebox_override("panel",style)
 	var stack=VBoxContainer.new()
 	panel.add_child(stack)
+	stack.layout_direction=Control.LAYOUT_DIRECTION_LTR
 	stack.add_theme_constant_override("separation",7)
 	label("VERDANT FRONTIER",stack,34)
-	label("LAN FPS  •  v0.2  •  1–8 players",stack,17)
+	label("LAN FPS  •  v0.2.1  •  1–8 players",stack,17)
 	map_select=OptionButton.new()
 	stack.add_child(map_select)
 	map_select.custom_minimum_size.y=44

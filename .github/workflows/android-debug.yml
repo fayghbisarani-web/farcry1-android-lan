@@ -44,12 +44,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/VerdantFrontier-debug.apk build/VerdantFrontier_v0.2_Android.apk
-          if gh release view v0.2.0-debug >/dev/null 2>&1; then
-            gh release upload v0.2.0-debug build/VerdantFrontier_v0.2_Android.apk --clobber
+          cp build/VerdantFrontier-debug.apk build/VerdantFrontier_v0.2.1_Android.apk
+          if gh release view v0.2.1-debug >/dev/null 2>&1; then
+            gh release upload v0.2.1-debug build/VerdantFrontier_v0.2.1_Android.apk --clobber
           else
-            gh release create v0.2.0-debug build/VerdantFrontier_v0.2_Android.apk \
+            gh release create v0.2.1-debug build/VerdantFrontier_v0.2.1_Android.apk \
               --target "$GITHUB_SHA" \
-              --title "Verdant Frontier v0.2 Android test" \
-              --notes "Experimental Android build for installation and LAN testing. This is not a production release."
+              --title "Verdant Frontier v0.2.1 Android test" \
+              --notes "Fixes the main menu being mirrored off-screen on Persian and Arabic Android devices. Experimental build for installation and LAN testing."
           fi

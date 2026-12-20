@@ -21,6 +21,12 @@ func run() -> void:
 	game=MAIN.instantiate()
 	root.add_child(game)
 	await process_frame
+	var panel: Control=game.menu.get_node("MainMenuPanel")
+	var panel_rect=panel.get_global_rect()
+	var screen_size=game.get_viewport().get_visible_rect().size
+	require(panel.layout_direction==Control.LAYOUT_DIRECTION_LTR,"menu direction locked to LTR")
+	require(panel_rect.position.x>=0 and panel_rect.position.y>=0,"menu starts on screen")
+	require(panel_rect.end.x<=screen_size.x and panel_rect.end.y<=screen_size.y,"menu fits viewport")
 	if kind=="offline":
 		require(game.start_training(),"training start")
 		await physics_frame
