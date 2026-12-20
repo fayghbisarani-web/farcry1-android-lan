@@ -1,8 +1,10 @@
 {
   "id": "green_refuge",
   "name": "Green Refuge",
+  "description": "Dense inland forest with outposts and winding cover",
   "seed": 8888,
   "extent": 58,
-  "trees": 110,
+  "trees": 155,
+  "biome": "rainforest",
   "spawn_points": [[-18,0,-18],[18,0,18],[-18,0,18],[18,0,-18],[-28,0,0],[28,0,0],[0,0,-28],[0,0,28]]
 }

@@ -16,7 +16,7 @@ var fire_held := false
 var jump_held := false
 var reload_held := false
 var input_age := 0.0
-var avatar: MeshInstance3D
+var avatar: Node3D
 
 func setup(id: int, group: int, local: bool, authoritative: bool) -> void:
 	peer_id = id
@@ -30,16 +30,7 @@ func setup(id: int, group: int, local: bool, authoritative: bool) -> void:
 	collision.shape = capsule
 	collision.position.y = 0.9
 	add_child(collision)
-	avatar = MeshInstance3D.new()
-	var mesh = CapsuleMesh.new()
-	mesh.height = 1.8
-	mesh.radius = 0.34
-	avatar.mesh = mesh
-	avatar.position.y = 0.9
-	var m = StandardMaterial3D.new()
-	var palette = [Color("#51c2b9"),Color("#e4a95c"),Color("#a8a2e9"),Color("#e07987"),Color("#d0d5a7"),Color("#69a3c8"),Color("#ad805f"),Color("#a2ca85")]
-	m.albedo_color = palette[posmod(team,palette.size())]
-	avatar.material_override = m
+	avatar = preload("res://scripts/visuals.gd").character(team)
 	avatar.visible = not local
 	add_child(avatar)
 

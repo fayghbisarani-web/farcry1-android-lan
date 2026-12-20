@@ -16,6 +16,8 @@ func run() -> void:
 	var args=OS.get_cmdline_user_args()
 	var kind=args[0] if not args.is_empty() else "offline"
 	var port=int(args[1]) if args.size()>1 else 27901
+	var match_mode=int(args[2]) if args.size()>2 else 2
+	var map_id=args[3] if args.size()>3 else "tidal_watch"
 	game=MAIN.instantiate()
 	root.add_child(game)
 	await process_frame
@@ -51,17 +53,26 @@ func run() -> void:
 		touch.touch_enabled=false
 		game.end_session("test")
 		require(game.players.is_empty() and not game.joined,"training cleanup")
+		require(game.select_map("tidal_watch"),"second map selection")
+		require(game.arena.map_id=="tidal_watch","coast loaded")
+		require(game.start_training("tidal_watch"),"coastal training")
+		await physics_frame
+		require(game.players.size()==1,"coast spawn")
+		game.end_session("test")
+		require(game.select_map("green_refuge"),"map switching back")
 	elif kind=="host":
-		require(game.start_host(2,port),"host start")
+		require(game.start_host(match_mode,port,map_id),"host start")
 		var deadline=Time.get_ticks_msec()+18000
 		while game.players.size()<8 and Time.get_ticks_msec()<deadline:
 			await create_timer(0.1).timeout
 		require(game.players.size()==8,"eight total players")
-		var teams=[0,0]
+		var team_limit=1 if match_mode==0 else (2 if match_mode==1 else 4)
+		var teams={}
 		for p in game.players.values():
-			require(p.team==0 or p.team==1,"valid squad")
-			if p.team==0 or p.team==1: teams[p.team]+=1
-		require(teams==[4,4],"balanced full teams")
+			teams[p.team]=teams.get(p.team,0)+1
+		require(teams.size()==8/team_limit,"correct team count")
+		for count in teams.values(): require(count==team_limit,"balanced teams")
+		require(game.arena.map_id==map_id,"host map loaded")
 		# Allow every client to receive and inspect the full roster.
 		await create_timer(5.0).timeout
 		require(game.players.size()==1,"all clients disconnected cleanly")
@@ -74,7 +85,8 @@ func run() -> void:
 		require(game.joined,"client handshake")
 		require(game.players.size()==8,"client full roster")
 		require(game.players.has(game.local_id()),"local avatar snapshot")
-		require(game.mode==2,"host mode received")
+		require(game.mode==match_mode,"host mode received")
+		require(game.arena.map_id==map_id,"client loaded host map")
 		if game.players.has(game.local_id()):
 			var initial: Vector3=game.players[game.local_id()].position
 			game.touch.move=Vector2(1,0)

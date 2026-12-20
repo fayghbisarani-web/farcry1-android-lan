@@ -1,10 +1,12 @@
 extends Node
-## Verdant Frontier v0.1. Host-authoritative LAN prototype.
+## Verdant Frontier v0.2. Host-authoritative LAN prototype.
 const Arena = preload("res://scripts/arena.gd")
 const Fighter = preload("res://scripts/fighter.gd")
 const Touch = preload("res://scripts/touch_hud.gd")
+const Catalog=preload("res://scripts/catalog.gd")
+const Visuals=preload("res://scripts/visuals.gd")
 const PORT = 27888
-const PROTOCOL = 1
+const PROTOCOL = 2
 const MAX_PLAYERS = 8
 const MODES = ["Free for all","Pairs (2 per team)","Squads (4 per team)"]
 var arena: Node3D
@@ -19,6 +21,8 @@ var stats: Label
 var roster: Label
 var address: LineEdit
 var mode_select: OptionButton
+var map_select: OptionButton
+var map_description: Label
 var host_label: Label
 var players: Dictionary = {}
 var slots: Dictionary = {}
@@ -36,7 +40,7 @@ var leave_queue: Array[int]=[]
 var leave_tick:=0.0
 var wait_time := 0.0
 var flash := 0.0
-var gun: MeshInstance3D
+var gun: Node3D
 var shot_light: OmniLight3D
 var targets: Array = []
 var training_hits := 0
@@ -54,21 +58,18 @@ func _ready() -> void:
 	arena.add_child(camera)
 	camera.fov=83
 	camera.near=0.07
-	gun=MeshInstance3D.new()
-	var model=BoxMesh.new()
-	model.size=Vector3(0.13,0.13,0.52)
-	gun.mesh=model
-	var material=StandardMaterial3D.new()
-	material.albedo_color=Color("#354344")
-	material.roughness=0.65
-	gun.material_override=material
-	gun.position=Vector3(0.29,-0.23,-0.49)
+	gun=Visuals.rifle()
+	gun.position=Vector3(0.29,-0.23,-0.57)
 	camera.add_child(gun)
+	# Forearms are a separate stylized first-person model.
+	var gloves=Visuals.material(Color("#38473d"))
+	Visuals.box(gun,Vector3(0.09,-0.11,0.12),Vector3(0.15,0.14,0.27),gloves,Vector3(-10,0,-12))
+	Visuals.box(gun,Vector3(-0.085,-0.08,-0.28),Vector3(0.13,0.12,0.26),gloves,Vector3(12,0,14))
 	shot_light=OmniLight3D.new()
 	shot_light.light_color=Color("#f8ae52")
 	shot_light.omni_range=2.2
 	shot_light.light_energy=0.0
-	shot_light.position=Vector3(0.29,-0.23,-0.8)
+	shot_light.position=Vector3(0.29,-0.23,-1.05)
 	camera.add_child(shot_light)
 	build_ui()
 	multiplayer.peer_connected.connect(on_peer_connected)
@@ -105,8 +106,8 @@ func build_ui() -> void:
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel=PanelContainer.new()
 	menu.add_child(panel)
-	panel.position=Vector2(42,40)
-	panel.custom_minimum_size=Vector2(500,640)
+	panel.position=Vector2(28,20)
+	panel.custom_minimum_size=Vector2(520,675)
 	var style=StyleBoxFlat.new()
 	style.bg_color=Color(0.055,0.10,0.11,0.94)
 	style.border_color=Color("#719883")
@@ -119,11 +120,20 @@ func build_ui() -> void:
 	panel.add_theme_stylebox_override("panel",style)
 	var stack=VBoxContainer.new()
 	panel.add_child(stack)
-	stack.add_theme_constant_override("separation",10)
+	stack.add_theme_constant_override("separation",7)
 	label("VERDANT FRONTIER",stack,34)
-	label("GREEN REFUGE  /  LOCAL NETWORK",stack,16)
-	label("Original jungle arena   •   1–8 players",stack,18)
-	button("Offline training",stack,start_training)
+	label("LAN FPS  •  v0.2  •  1–8 players",stack,17)
+	map_select=OptionButton.new()
+	stack.add_child(map_select)
+	map_select.custom_minimum_size.y=44
+	map_select.add_theme_font_size_override("font_size",18)
+	for map_id in Catalog.IDS:
+		map_select.add_item(Catalog.read_map(map_id)["name"])
+	map_select.item_selected.connect(func(index): select_map(Catalog.IDS[index]))
+	map_description=label(str(arena.map_data["description"]),stack,15)
+	map_description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	map_description.custom_minimum_size=Vector2(450,38)
+	button("Offline training",stack,func(): start_training())
 	mode_select=OptionButton.new()
 	stack.add_child(mode_select)
 	mode_select.custom_minimum_size.y=46
@@ -171,8 +181,19 @@ func host_ips() -> String:
 			ips.append(value)
 	return ", ".join(ips)
 
-func start_training() -> bool:
+func select_map(id: String) -> bool:
+	if not Catalog.IDS.has(id) or joined: return false
+	if arena.map_id!=id and not arena.load_map(id): return false
+	var extent=float(arena.map_data["extent"])
+	preview_camera.position=Vector3(extent*0.56,extent*0.38,extent*0.72)
+	preview_camera.look_at(Vector3.ZERO)
+	if is_instance_valid(map_select): map_select.select(Catalog.IDS.find(id))
+	if is_instance_valid(map_description): map_description.text=str(arena.map_data["description"])
+	return true
+
+func start_training(id: String="") -> bool:
 	end_session("")
+	if not id.is_empty() and not select_map(id): return false
 	training=true
 	hosting=true
 	mode=0
@@ -183,8 +204,9 @@ func start_training() -> bool:
 	enter_game()
 	return true
 
-func start_host(selected: int, port: int = PORT) -> bool:
+func start_host(selected: int, port: int = PORT, map_id: String="") -> bool:
 	end_session("")
+	if not map_id.is_empty() and not select_map(map_id): return false
 	var peer=ENetMultiplayerPeer.new()
 	var result=peer.create_server(port,MAX_PLAYERS-1)
 	if result!=OK:
@@ -221,7 +243,7 @@ func enter_game() -> void:
 	camera.current=true
 	if not touch.touch_enabled:
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-	host_label.text="TRAINING   •   WASD / mouse / Space / R" if training else (("HOST   "+host_ips()+"  •  UDP "+str(PORT)) if hosting else "CLIENT   •   "+MODES[mode])
+	host_label.text=str(arena.map_data["name"]).to_upper()+"   •   "+("TRAINING" if training else (("HOST  "+host_ips()+"  •  UDP "+str(PORT)) if hosting else "CLIENT   •   "+MODES[mode]))
 
 func request_exit() -> void:
 	if joined and not hosting and not leaving:
@@ -307,14 +329,20 @@ func hello(version: int) -> void:
 			break
 	var team=slot if mode==0 else (floori(slot/2.0) if mode==1 else floori(slot/4.0))
 	add_player(id,slot,team)
-	welcome.rpc_id(id,mode)
+	welcome.rpc_id(id,mode,arena.map_id,Catalog.digest(arena.map_id))
 
 @rpc("authority","call_remote","reliable")
 func rejected(message: String) -> void:
 	end_session(message)
 
 @rpc("authority","call_remote","reliable")
-func welcome(match_mode: int) -> void:
+func welcome(match_mode: int, id: String, map_hash: String) -> void:
+	if not Catalog.IDS.has(id) or Catalog.digest(id)!=map_hash:
+		end_session("Map data differs from host. Install the same game update.")
+		return
+	if not select_map(id):
+		end_session("Unable to load host map.")
+		return
 	mode=match_mode
 	enter_game()
 
@@ -408,6 +436,7 @@ func _physics_process(delta: float) -> void:
 		roster.text=("TARGET HITS: "+str(training_hits)) if training else ("%d / 8 PLAYERS\n%s" % [players.size(),MODES[mode]])
 	flash=maxf(0,flash-delta)
 	shot_light.light_energy=3.0 if flash>0 else 0.0
+	gun.position.z=lerpf(gun.position.z,-0.49 if flash>0 else -0.57,minf(delta*22,1.0))
 
 func shoot(p: CharacterBody3D) -> void:
 	p.ammo-=1

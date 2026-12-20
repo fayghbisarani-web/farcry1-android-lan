@@ -1,0 +1,10 @@
+{
+  "id": "tidal_watch",
+  "name": "Tidal Watch",
+  "description": "Coastal palms, open sand paths and a derelict supply station",
+  "seed": 4126,
+  "extent": 46,
+  "trees": 112,
+  "biome": "coast",
+  "spawn_points": [[-19,0,-17],[19,0,17],[-19,0,17],[19,0,-17],[-31,0,0],[31,0,0],[0,0,-31],[0,0,31]]
+}

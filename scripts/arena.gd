@@ -1,132 +1,179 @@
 extends Node3D
-## Deterministic original map. Only generated primitive meshes; no external game assets.
-const MAP_FILE = "res://maps/green_refuge.json"
+## Deterministic original map visuals and collisions. Every peer builds the same map.
+const Catalog=preload("res://scripts/catalog.gd")
+const Visuals=preload("res://scripts/visuals.gd")
+var map_id: String="green_refuge"
 var map_data: Dictionary
-var rng = RandomNumberGenerator.new()
+var terrain: Node3D
+var rng=RandomNumberGenerator.new()
 var soil: StandardMaterial3D
 var bark: StandardMaterial3D
 var leaf: StandardMaterial3D
+var leaf_light: StandardMaterial3D
 var rock: StandardMaterial3D
 var metal: StandardMaterial3D
 var sand: StandardMaterial3D
+var coast:=false
 
 func _ready() -> void:
-	map_data = JSON.parse_string(FileAccess.get_file_as_string(MAP_FILE))
-	rng.seed = int(map_data["seed"])
-	soil = mat(Color("#59754b"))
-	bark = mat(Color("#65513d"))
-	leaf = mat(Color("#325d43"))
-	rock = mat(Color("#647273"))
-	metal = mat(Color("#4b6061"))
-	sand = mat(Color("#8d8263"))
+	load_map(map_id)
+
+func load_map(id: String) -> bool:
+	var data=Catalog.read_map(id)
+	if data.is_empty(): return false
+	if is_instance_valid(terrain):
+		remove_child(terrain)
+		terrain.queue_free()
+	terrain=Node3D.new()
+	terrain.name="Terrain"
+	add_child(terrain)
+	map_id=id
+	map_data=data
+	rng.seed=int(data["seed"])
+	coast=data["biome"]=="coast"
+	soil=mat(Color("#8f9868") if coast else Color("#526948"))
+	bark=mat(Color("#695844"))
+	leaf=mat(Color("#325d43"))
+	leaf_light=mat(Color("#578155") if coast else Color("#3d704d"))
+	rock=mat(Color("#777d70"))
+	metal=mat(Color("#4b6061"))
+	sand=mat(Color("#baae82") if coast else Color("#90866c"))
 	build()
+	return true
 
 func mat(color: Color) -> StandardMaterial3D:
-	var m = StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = 0.9
-	return m
+	return Visuals.material(color)
 
-func box_at(pos: Vector3, size: Vector3, material: Material, solid := false) -> Node3D:
+func box_at(pos: Vector3, size: Vector3, material: Material, solid:=false) -> Node3D:
 	var parent: Node3D
 	if solid:
-		var body = StaticBody3D.new()
-		var shape = CollisionShape3D.new()
-		var b = BoxShape3D.new()
-		b.size = size
-		shape.shape = b
+		var body=StaticBody3D.new()
+		var shape=CollisionShape3D.new()
+		var b=BoxShape3D.new()
+		b.size=size
+		shape.shape=b
 		body.add_child(shape)
-		parent = body
+		parent=body
 	else:
-		parent = Node3D.new()
-	parent.position = pos
-	add_child(parent)
-	var mesh = MeshInstance3D.new()
-	var bmesh = BoxMesh.new()
-	bmesh.size = size
-	mesh.mesh = bmesh
-	mesh.material_override = material
-	parent.add_child(mesh)
+		parent=Node3D.new()
+	parent.position=pos
+	terrain.add_child(parent)
+	Visuals.box(parent,Vector3.ZERO,size,material)
 	return parent
 
-func cylinder_at(pos: Vector3, radius: float, top: float, height: float, material: Material, solid := false) -> void:
+func cylinder_at(pos: Vector3,radius: float,top: float,height: float,material: Material,solid:=false) -> void:
 	var parent: Node3D
 	if solid:
-		var body = StaticBody3D.new()
-		var s = CollisionShape3D.new()
-		var shape = CylinderShape3D.new()
-		shape.radius = radius
-		shape.height = height
-		s.shape = shape
+		var body=StaticBody3D.new()
+		var s=CollisionShape3D.new()
+		var shape=CylinderShape3D.new()
+		shape.radius=radius
+		shape.height=height
+		s.shape=shape
 		body.add_child(s)
-		parent = body
+		parent=body
 	else:
-		parent = Node3D.new()
-	parent.position = pos
-	add_child(parent)
-	var mesh = MeshInstance3D.new()
-	var cylinder = CylinderMesh.new()
-	cylinder.top_radius = top
-	cylinder.bottom_radius = radius
-	cylinder.height = height
-	cylinder.radial_segments = 8
-	mesh.mesh = cylinder
-	mesh.material_override = material
-	parent.add_child(mesh)
+		parent=Node3D.new()
+	parent.position=pos
+	terrain.add_child(parent)
+	var cylinder=CylinderMesh.new()
+	cylinder.top_radius=top
+	cylinder.bottom_radius=radius
+	cylinder.height=height
+	cylinder.radial_segments=8
+	Visuals.mesh(parent,cylinder,Vector3.ZERO,material)
+
+func add_tree(p: Vector3,h: float) -> void:
+	cylinder_at(p+Vector3.UP*h/2,0.30,0.16,h,bark,true)
+	if coast:
+		# Palm fronds fan out from the crown.
+		for i in range(7):
+			var angle=float(i)*TAU/7+rng.randf_range(-0.15,0.15)
+			var frond=SphereMesh.new()
+			frond.radius=0.55
+			frond.height=2.7
+			frond.radial_segments=7
+			frond.rings=3
+			var m=Visuals.mesh(terrain,frond,p+Vector3.UP*h+Vector3(cos(angle),0,sin(angle))*1.12,leaf_light)
+			m.rotation=Vector3(0,-angle,deg_to_rad(62))
+			m.scale=Vector3(0.58,1,0.32)
+	else:
+		for i in range(3):
+			var crown=p+Vector3(rng.randf_range(-0.65,0.65),h+float(i)*0.46,rng.randf_range(-0.65,0.65))
+			Visuals.ball(terrain,crown,1.65-float(i)*0.18,2.4,leaf if i==0 else leaf_light)
+		cylinder_at(p+Vector3.UP*(h-0.8),1.85,0.15,2.6,leaf)
+
+func container_at(p: Vector3, color: Color) -> void:
+	var body=box_at(p+Vector3.UP*1.25,Vector3(4.5,2.5,2.3),mat(color),true)
+	for i in range(10):
+		var x=-2.0+float(i)*0.44
+		for side in [-1,1]:
+			Visuals.box(body,Vector3(x,0,side*1.16),Vector3(0.055,2.35,0.06),metal)
+	Visuals.box(body,Vector3(0,1.27,0),Vector3(4.6,0.08,2.4),rock)
+	Visuals.box(body,Vector3(2.26,0,0),Vector3(0.03,1.85,1.8),metal)
 
 func build() -> void:
-	var env = WorldEnvironment.new()
-	var e = Environment.new()
-	e.background_mode = Environment.BG_SKY
-	var sky = Sky.new()
-	var sky_mat = ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#47798d")
-	sky_mat.sky_horizon_color = Color("#b1c9bd")
-	sky_mat.ground_bottom_color = Color("#43584c")
-	sky_mat.ground_horizon_color = Color("#a6bba9")
-	sky.sky_material = sky_mat
-	e.sky = sky
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#c8dcd4")
-	e.ambient_light_energy = 0.75
-	e.fog_enabled = true
-	e.fog_light_color = Color("#a0b7ad")
-	e.fog_density = 0.009
-	env.environment = e
-	add_child(env)
-	var sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48,-35,0)
-	sun.light_color = Color("#fff1d2")
-	sun.light_energy = 1.15
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 55.0
-	add_child(sun)
-	var extent = float(map_data["extent"])
-	box_at(Vector3(0,-0.5,0), Vector3(extent*2,1,extent*2), soil,true)
-	box_at(Vector3(0,0.015,0),Vector3(5,0.03,105),sand)
-	box_at(Vector3(0,0.02,0),Vector3(105,0.035,5),sand)
+	var env=WorldEnvironment.new()
+	var e=Environment.new()
+	e.background_mode=Environment.BG_SKY
+	var sky=Sky.new()
+	var sky_mat=ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color=Color("#397d9c") if coast else Color("#47798d")
+	sky_mat.sky_horizon_color=Color("#c1d9cb")
+	sky_mat.ground_bottom_color=Color("#43584c")
+	sky_mat.ground_horizon_color=Color("#a6bba9")
+	sky.sky_material=sky_mat
+	e.sky=sky
+	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color=Color("#c8dcd4")
+	e.ambient_light_energy=0.82
+	e.fog_enabled=true
+	e.fog_light_color=Color("#a0b7ad")
+	e.fog_density=0.006 if coast else 0.011
+	env.environment=e
+	terrain.add_child(env)
+	var sun=DirectionalLight3D.new()
+	sun.rotation_degrees=Vector3(-48,-35,0)
+	sun.light_color=Color("#fff1d2")
+	sun.light_energy=1.2
+	sun.shadow_enabled=true
+	sun.directional_shadow_max_distance=45.0
+	terrain.add_child(sun)
+	var extent=float(map_data["extent"])
+	box_at(Vector3(0,-0.5,0),Vector3(extent*2,1,extent*2),soil,true)
+	box_at(Vector3(0,0.015,0),Vector3(4.6,0.03,extent*1.88),sand)
+	box_at(Vector3(0,0.02,0),Vector3(extent*1.88,0.035,4.6),sand)
 	for side in [-1,1]:
 		box_at(Vector3(side*extent,1,0),Vector3(1,2,extent*2),rock,true)
 		box_at(Vector3(0,1,side*extent),Vector3(extent*2,2,1),rock,true)
-	# Broken research outpost with multiple entrances and cover.
-	for x in [-12,12]:
-		for z in [-12,12]:
-			box_at(Vector3(x,1.3,z),Vector3(7,2.6,1),metal,true)
-			box_at(Vector3(x+3,0.85,z+4),Vector3(2.5,1.7,2.5),rock,true)
-	box_at(Vector3(0,1.1,0),Vector3(3.2,2.2,3.2),metal,true)
+	if coast:
+		box_at(Vector3(0,-0.65,extent+29),Vector3(extent*3.1,0.15,56),mat(Color("#3a8b92")))
+		for x in [-14,14]:
+			container_at(Vector3(x,0,-8),Color("#8c6747"))
+			container_at(Vector3(x+3,0,10),Color("#4c7776"))
+		box_at(Vector3(0,0.3,0),Vector3(7,0.6,7),rock,true)
+	else:
+		for x in [-12,12]:
+			for z in [-12,12]:
+				container_at(Vector3(x,0,z),Color("#677c6a"))
+				box_at(Vector3(x+3,0.85,z+4),Vector3(2.5,1.7,2.5),rock,true)
+		box_at(Vector3(0,1.1,0),Vector3(3.2,2.2,3.2),metal,true)
 	for i in range(int(map_data["trees"])):
-		var p = Vector3(rng.randf_range(-53,53),0,rng.randf_range(-53,53))
-		if abs(p.x)<5 or abs(p.z)<5 or (abs(p.x)<25 and abs(p.z)<25):
-			continue
-		var h = rng.randf_range(3.4,6.6)
-		cylinder_at(p+Vector3.UP*h/2,0.32,0.19,h,bark,true)
-		cylinder_at(p+Vector3.UP*(h+0.6),2.1,0.15,3.4,leaf)
-		cylinder_at(p+Vector3.UP*(h-0.8),2.5,0.15,3.2,leaf)
-	for i in range(32):
-		var p = Vector3(rng.randf_range(-51,51),0.45,rng.randf_range(-51,51))
+		var p=Vector3(rng.randf_range(-extent+5,extent-5),0,rng.randf_range(-extent+5,extent-5))
+		if abs(p.x)<4 or abs(p.z)<4 or (abs(p.x)<25 and abs(p.z)<25): continue
+		add_tree(p,rng.randf_range(3.4,6.6))
+	for i in range(68):
+		var p=Vector3(rng.randf_range(-extent+4,extent-4),0.35,rng.randf_range(-extent+4,extent-4))
 		if abs(p.x)>4 and abs(p.z)>4 and p.length()>30:
-			box_at(p,Vector3(rng.randf_range(1,2.7),0.9,rng.randf_range(1,2.7)),rock,true)
+			if i%3==0:
+				box_at(p,Vector3(rng.randf_range(0.8,1.9),0.7,rng.randf_range(0.8,1.8)),rock,true)
+			else:
+				Visuals.ball(terrain,p,0.8,0.8,leaf_light,Vector3(1.0,0.6,1.25))
+	for i in range(18):
+		var p=Vector3(rng.randf_range(-extent+6,extent-6),0.045,rng.randf_range(-extent+6,extent-6))
+		if abs(p.x)>5 and abs(p.z)>5:
+			box_at(p,Vector3(rng.randf_range(1,4),0.02,rng.randf_range(1,3)),mat(Color("#65724a")))
 
 func spawn_point(slot: int) -> Vector3:
-	var p: Array = map_data["spawn_points"][slot % map_data["spawn_points"].size()]
+	var p: Array=map_data["spawn_points"][slot%map_data["spawn_points"].size()]
 	return Vector3(float(p[0]),0.05,float(p[2]))
