@@ -28,6 +28,10 @@ static func interfaces() -> Array[String]:
 				wifi.append(ip)
 			elif not dev.begins_with("tun") and not dev.begins_with("rmnet") and not dev.begins_with("v4-rmnet"):
 				others.append(ip)
+	if wifi.is_empty() and others.is_empty():
+		for ip in IP.get_local_addresses():
+			if local(ip) and not ip.begins_with("127.") and ip not in others:
+				others.append(ip)
 	return wifi if not wifi.is_empty() else others
 
 static func bind_for(ip: String) -> String:

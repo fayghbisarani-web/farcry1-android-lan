@@ -32,7 +32,7 @@ func _ready() -> void:
 	eye.environment=Environment.new()
 	eye.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	eye.environment.ambient_light_color=Color("#bdd3ed")
-	eye.environment.ambient_light_energy=0.57
+	eye.environment.ambient_light_energy=0.46
 	layer.add_child(eye)
 	var key=DirectionalLight3D.new()
 	key.rotation_degrees=Vector3(-46,-46,0)

@@ -4,8 +4,8 @@ const A=preload("res://scripts/armory.gd")
 const Profiles=preload("res://scripts/identities.gd")
 const INK=Color("#151b23")
 const RUBBER=Color("#242a2c")
-const BODY=Color("#394653")
-const EDGE=Color("#697785")
+const BODY=Color("#2b343f")
+const EDGE=Color("#59616e")
 const STEEL=Color("#97a6ad")
 const BRASS=Color("#efa744")
 const TAN=Color("#b18958")
@@ -86,7 +86,7 @@ func finish() -> ArrayMesh:
 	var mat=StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo=true
 	mat.vertex_color_is_srgb=true
-	mat.roughness=0.63
+	mat.roughness=0.56
 	mat.metallic=0.085
 	mesh.surface_set_material(0,mat)
 	return mesh
@@ -158,6 +158,16 @@ func long_arm(index: int) -> void:
 	for side in [-1,1]:
 		for i in range(7):
 			slab(Vector3(0.041*side,0.009,-0.235-i*0.026),Vector3(0.005,0.031,0.014),EDGE if heavy else INK,Vector3(18,0,0))
+		# Receiver fasteners, inset side panel and a short serrated charge handle.
+		slab(Vector3((width*0.5+0.002)*side,-0.025,-0.05),Vector3(0.006,0.019,0.124),BODY)
+		for i in range(6):
+			slab(Vector3((width*0.5+0.006)*side,-0.025,-0.092+i*0.017),Vector3(0.004,0.013,0.006),INK,Vector3(12,0,0))
+		for z in [-0.154,0.072]:
+			cylinder(Vector3((width*0.5+0.003)*side,-0.012,z),0.012,0.008,EDGE,Vector3(0,0,90))
+			cylinder(Vector3((width*0.5+0.008)*side,-0.012,z),0.006,0.004,INK,Vector3(0,0,90))
+		slab(Vector3(side*0.043,0.048,0.105),Vector3(0.037,0.018,0.023),INK)
+		for j in range(3):
+			slab(Vector3(side*(0.039+j*0.007),0.057,0.106),Vector3(0.003,0.005,0.022),EDGE)
 		slab(Vector3(width*0.5*side,0.006,-0.035),Vector3(0.005,0.025,0.148),INK)
 		slab(Vector3((width*0.5+0.004)*side,0.006,-0.033),Vector3(0.005,0.015,0.083),STEEL)
 		for z in [-0.154,0.072]:
@@ -183,6 +193,10 @@ func long_arm(index: int) -> void:
 			slab(Vector3(s*0.037,0.119,0.005),Vector3(0.008,0.066,0.032),INK,Vector3(0,0,s*7))
 			slab(Vector3(s*0.023,0.088,0.04),Vector3(0.009,0.006,0.004),BLUE)
 		slab(Vector3(0,0.151,0.005),Vector3(0.075,0.009,0.031),INK)
+		for s in [-1,1]:
+			slab(Vector3(s*0.031,0.144,0.009),Vector3(0.011,0.022,0.028),INK,Vector3(0,0,s*41))
+			cylinder(Vector3(0.026*s,0.152,0.014),0.003,0.014,EDGE)
+			slab(Vector3(0.04*s,0.118,0.018),Vector3(0.002,0.045,0.006),EDGE,Vector3(0,0,7*s))
 		slab(Vector3(0,0.092,-0.4),Vector3(0.009,0.086,0.018),INK)
 		slab(Vector3(0,0.129,-0.388),Vector3(0.008,0.01,0.006),BRASS)
 

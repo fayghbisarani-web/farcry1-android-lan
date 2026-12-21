@@ -40,6 +40,11 @@ func run():
 		if failed: quit(1);return
 		await tap("client")
 		check(game.menu.page=="client" and game.lookup.socket!=null,"search opened")
+		game.menu.address.text="not an address"
+		await tap("manual")
+		check(not game.waiting and not game.status.text.is_empty(),"invalid address feedback")
+		await tap("scan")
+		check(game.lookup.socket!=null,"discovery retry")
 		await tap("back")
 		check(game.lookup.socket==null,"cancel search")
 		await tap("host")

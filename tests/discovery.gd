@@ -21,7 +21,9 @@ func run():
 		quit(1)
 		return
 	var guest=game.players[game.players.keys().filter(func(x):return x!=1)[0]]
+	if not host: print("Client entered from discovery address ",game.menu.address.text.is_valid_ip_address())
 	var ok=game.players[1].outfit==1 and guest.outfit==3
+	if not host: ok=ok and game.menu.address.text.is_valid_ip_address()
 	if host: guest.position=Vector3(43.4,-1.92,12)
 	while not guest.drowned and Time.get_ticks_msec()<until: await physics_frame
 	ok=ok and guest.drowned and guest.health==0

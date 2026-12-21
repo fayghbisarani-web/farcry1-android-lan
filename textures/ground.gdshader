@@ -14,10 +14,10 @@ void fragment(){
 	float lane=1.0-smoothstep(-0.25,0.22,line);
 	float shore=smoothstep(25.0,28.5,p.x+edge*2.7);
 	float rut=1.0-smoothstep(0.10,0.37,abs(abs(p.x+sin(p.y*0.47)*0.084)-1.05)+grain*0.13);
-	float puddle=smoothstep(0.49,0.56,grain*0.55+broad*0.42+rut*0.20)*lane;
-	vec3 soil=earth*vec3(1.0,1.15,1.26)*(1.12-rut*0.24);
-	soil=mix(soil,vec3(0.32,0.40,0.47)+earth*0.41,puddle);
-	vec3 meadow=leaves*vec3(0.78,1.05,0.77)*(0.72+broad*0.7);
+	float puddle=smoothstep(0.52,0.6,grain*0.51+broad*0.46+rut*0.18)*lane;
+	vec3 soil=earth*vec3(0.93,1.1,1.27)*(0.95-rut*0.28);
+	soil=mix(soil,vec3(0.22,0.32,0.41)+earth*0.23,puddle);
+	vec3 meadow=leaves*vec3(0.76,0.88,0.67)*(0.60+broad*0.69);
 	ALBEDO=mix(mix(meadow,soil,lane),earth*vec3(1.17,1.42,1.62),shore);
 	ROUGHNESS=mix(0.94,0.14,puddle);
 	SPECULAR=0.16+puddle*0.68;

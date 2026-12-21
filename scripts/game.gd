@@ -20,6 +20,7 @@ var outfit:=Profiles.read()
 var kick:=Vector2.ZERO
 var kick_index:=0
 var was_drowned:=false
+var refresh_lan:=0.0
 const MAX_PLAYERS = 8
 const MODES = ["Free for all","Pairs (2 per team)","Squads (4 per team)"]
 var arena: Node3D
@@ -200,6 +201,10 @@ func host_ips() -> String:
 	ips.sort_custom(func(a,b): return private_ipv4_rank(a)<private_ipv4_rank(b))
 	return ", ".join(ips) if not ips.is_empty() else "NO LAN IP"
 
+func host_caption() -> String:
+	var ip=host_ips()
+	return "HOST  •  "+ip+"    /    "+str(arena.map_data.name).to_upper() if ip!="NO LAN IP" else "HOST  •  Enable hotspot or Wi-Fi. Waiting for IP…"
+
 func select_map(id: String) -> bool:
 	if not Catalog.IDS.has(id) or joined: return false
 	if arena.map_id!=id and not arena.load_map(id): return false
@@ -322,7 +327,10 @@ func enter_game() -> void:
 	camera.rotation=Vector3(pitch,yaw,0)
 	if not touch.touch_enabled:
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-	host_label.text=str(arena.map_data["name"]).to_upper()+"   •   "+("TRAINING" if training else (("HOST  "+host_ips()+"  •  UDP "+str(PORT)) if hosting else "CLIENT   •   "+MODES[mode]))
+	host_label.text=str(arena.map_data["name"]).to_upper()+"   •   TRAINING"
+	if not training:
+		host_label.text=host_caption() if hosting else "CLIENT   •   "+str(arena.map_data.name).to_upper()+"   •   "+MODES[mode]
+		refresh_lan=3.0
 	if training and operation==null:
 		host_label.text+="   •   "+("Tap the two arrows to switch weapons." if touch.touch_enabled else "Press Q to switch weapons.")
 
@@ -544,6 +552,11 @@ func read_input() -> Array:
 	return [move.limit_length(),yaw+kick.x,clampf(pitch+kick.y,-1.45,1.45),touch.take_fire() or (not touch.touch_enabled and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)),touch.take_jump() or Input.is_key_pressed(KEY_SPACE)]
 
 func _physics_process(delta: float) -> void:
+	if hosting and not training and joined and players.size()==1:
+		refresh_lan-=delta
+		if refresh_lan<=0:
+			refresh_lan=3.0
+			host_label.text=host_caption()
 	if lookup.socket!=null:
 		lookup.available=players.size()<MAX_PLAYERS
 		var response=lookup.poll(delta)

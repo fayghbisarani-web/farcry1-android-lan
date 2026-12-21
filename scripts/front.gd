@@ -232,7 +232,7 @@ func show_page(target: String) -> void:
 			text_line(content,"نوع مسابقه",925,405,557,75,27,AMBER)
 			row_buttons(["انفرادی","تیم دو نفره","تیم چهار نفره"],mode_index,487,false)
 			key(content,"start_host","ساخت مسابقه",925,620,557,99,func(): game.start_host(mode_index,game.PORT,MAPS.IDS[map_index]),true,false,33)
-			status.text="بعد از ورود میزبان، دیگران دکمهٔ مهمان را بزنند."
+			status.text="بعد از ساخت مسابقه، دیگران از بخش مهمان وارد شوند."
 		"client":
 			heading("مهمان","CLIENT    /    LAN")
 			text_line(content,"اتصال خودکار یا ورود با نشانی میزبان",925,233,557,88,26)

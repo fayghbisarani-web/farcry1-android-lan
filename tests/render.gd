@@ -7,7 +7,7 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func capture(label: String) -> void:
-	for i in range(5): await RenderingServer.frame_post_draw
+	for i in range(3): await RenderingServer.frame_post_draw
 	var image=root.get_texture().get_image()
 	if image==null or image.is_empty() or image.save_png("res://build/"+label+".png")!=OK:
 		push_error("Unable to capture "+label)
@@ -49,13 +49,16 @@ func run() -> void:
 	game.start_training()
 	for i in range(4):
 		if i>0: game.gear_action(true)
-		for j in range(19): await physics_frame
+		game.players[1].switch_time=0
+		await physics_frame
+		await physics_frame
+		game.gun.draw_time=0
 		await capture(["rifle","pistol","lmg","sniper"][i])
 	game.touch.scoped=true
 	await capture("zoom")
 	game.shoot(game.players[1])
 	game.gear_action(false)
-	for j in range(40): await physics_frame
+	game.players[1].reload_time*=0.62
 	await capture("reload")
 	game.start_operation()
 	game.players[1].position=Vector3(0,0.05,12.5)

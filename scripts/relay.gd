@@ -24,8 +24,8 @@ var teal=V.material(Color("#197771"))
 var gold=V.material(Color("#ffb632"))
 var khaki=V.material(Color("#a38a55"))
 var jade=V.material(Color("#245b39"))
-var lime=V.material(Color("#6d9c33"))
-var moss=V.material(Color("#428638"))
+var lime=V.material(Color("#719333"))
+var moss=V.material(Color("#3a6e2c"))
 var basalt=V.material(Color("#565e56"))
 const Land=preload("res://scripts/landscape.gd")
 var palm_leaf=Land.palm_leaf()
@@ -110,11 +110,11 @@ func verge() -> void:
 			var base=Vector3(x+visual_rng.randf_range(-0.15,1.6)*s,0,z+visual_rng.randf_range(-0.5,0.5))
 			var amount=visual_rng.randf_range(0.38,1.42)
 			place(tuft,moss if j%2==0 else lime,base,Vector3.ONE*amount,Vector3(0,z+j,0))
-		if i%6==0:
-			var center=Vector3(x+s*0.68,0.39,z)
+		if i%6==0 or i in [3,5,11]:
+			var center=Vector3(x+s*0.42,0.46,z)
 			for k in range(5):
 				var angle=k*TAU/5.0
-				place(boulder,scarlet if i%12==0 else flower,center+Vector3(cos(angle),0,sin(angle))*0.085,Vector3(0.142,0.072,0.145))
+				place(boulder,scarlet if i%12==0 or i%2 else flower,center+Vector3(cos(angle),0,sin(angle))*0.103,Vector3(0.174,0.095,0.17))
 			place(boulder,gold,center+Vector3.UP*0.04,Vector3(0.08,0.062,0.08))
 			place(tuft,jade,Vector3(center.x,0,z),Vector3.ONE*1.3)
 		if i%4==0:
