@@ -20,12 +20,22 @@ func run() -> void:
 	game=preload("res://main.tscn").instantiate()
 	root.add_child(game)
 	await capture("menu")
+	for screen in ["multi","host","client","play","character"]:
+		game.menu.show_page(screen)
+		await capture(screen)
+	game.menu.choose(2)
+	await capture("hood")
+	game.menu.show_page("home")
 	if not root.get_visible_rect().encloses(game.menu_panel.get_global_rect()):
 		push_error("Menu off-screen")
 		failed=true
 	game.touch.touch_enabled=true
 	game.start_operation()
 	await capture("patrol")
+	game.camera.fov=83
+	game.pitch=-0.08
+	await capture("road")
+	game.pitch=0
 	var player=game.players[1]
 	var guard=game.operation.guards[0].body
 	game.yaw=atan2(player.position.x-guard.position.x,player.position.z-guard.position.z)

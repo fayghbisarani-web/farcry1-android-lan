@@ -56,6 +56,8 @@ SETTINGS
 "$GODOT" --headless --path . --script tests/smoke.gd -- offline
 "$GODOT" --headless --path . --fixed-fps 60 --script tests/operation.gd
 "$GODOT" --headless --path . --fixed-fps 60 --script tests/gear.gd
+"$GODOT" --headless --path . --fixed-fps 60 --script tests/front.gd
+GODOT="$GODOT" bash tests/run_discovery.sh
 GODOT="$GODOT" PORT=27901 MODE=0 MAP=green_refuge bash tests/run_lan.sh
 GODOT="$GODOT" PORT=27902 MODE=1 MAP=tidal_watch bash tests/run_lan.sh
 GODOT="$GODOT" PORT=27903 MODE=2 MAP=relay_cay bash tests/run_lan.sh
@@ -63,6 +65,7 @@ GODOT="$GODOT" PORT=27903 MODE=2 MAP=relay_cay bash tests/run_lan.sh
 test -s build/VerdantFrontier-debug.apk
 "$SDK/build-tools/36.1.0/apksigner" verify --verbose build/VerdantFrontier-debug.apk
 "$SDK/build-tools/36.1.0/aapt" dump badging build/VerdantFrontier-debug.apk | head -15 || true
+"$SDK/build-tools/36.1.0/aapt" dump permissions build/VerdantFrontier-debug.apk
 sha256sum build/VerdantFrontier-debug.apk > build/VerdantFrontier-debug.apk.sha256
 sha256sum -c build/VerdantFrontier-debug.apk.sha256
 if command -v xvfb-run >/dev/null && command -v xauth >/dev/null; then

@@ -27,27 +27,12 @@ var jade=V.material(Color("#245b39"))
 var lime=V.material(Color("#6d9c33"))
 var moss=V.material(Color("#428638"))
 var basalt=V.material(Color("#565e56"))
-var path=V.material(Color("#c09e68"))
-
-# Tileable noise at two scales. Use world coordinates so long roads, ramps
-# and small crates retain the same texture scale without UV stretching.
-func grain(mat: StandardMaterial3D,scale_factor: float) -> void:
-	var noise=FastNoiseLite.new()
-	noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency=0.042
-	noise.fractal_octaves=5
-	var img=noise.get_seamless_image(128,128)
-	img.convert(Image.FORMAT_RGBA8)
-	for y in range(128):
-		for x in range(128):
-			var val=img.get_pixel(x,y).r
-			var v=clampf(0.65+0.38*val+0.08*noise.get_noise_2d(x*14.0,y*14.0),0.50,1.0)
-			img.set_pixel(x,y,Color(v,v,v))
-	img.generate_mipmaps()
-	mat.albedo_texture=ImageTexture.create_from_image(img)
-	mat.uv1_triplanar=true
-	mat.uv1_world_triplanar=true
-	mat.uv1_scale=Vector3.ONE*scale_factor
+const Land=preload("res://scripts/landscape.gd")
+var palm_leaf=Land.palm_leaf()
+var tuft=Land.tuft()
+var scarlet=V.material(Color("#ee4926"))
+var flower=V.material(Color("#ffac1c"))
+var bark=V.material(Color("#66523e"))
 
 func build(arena) -> void:
 	a=arena
@@ -60,38 +45,17 @@ func build(arena) -> void:
 	trunk.height=1.0
 	make_frond()
 	var e=float(a.map_data.extent)
-	var ground=V.material(Color("#658239"))
-	grain(ground,0.076)
-	grain(path,0.13)
-	grain(timber,0.33)
-	a.box_at(Vector3(0,-0.52,0),Vector3(e*2,1.04,e*2),ground,true)
-	# Split the flat ground into a central track, beach and a timber lookout.
-	block(Vector3(0,0.008,0),Vector3(4.5,0.012,83),path)
-	var rut=V.material(Color("#95724a"))
-	rut.albedo_texture=path.albedo_texture
-	rut.uv1_triplanar=true
-	rut.uv1_world_triplanar=true
-	rut.uv1_scale=path.uv1_scale
+	Land.texture(timber,Land.WOOD,0.53,Color("#d6bd99"))
+	Land.texture(bark,Land.WOOD,0.42,Color("#ac9781"))
+	Land.texture(basalt,Land.ROCK,0.65)
+	Land.texture(khaki,Land.WOOD,0.37,Color("#b9a990"))
+	Land.texture(teal,Land.ROCK,0.32,Color("#57836b"))
+	a.box_at(Vector3(0,-0.52,0),Vector3(e*2,1.04,e*2),Land.ground(),true)
+	block(Vector3(0,-0.42,0),Vector3(550,0.08,550),Land.ocean())
 	for s in [-1,1]:
-		block(Vector3(1.13*s,0.017,0),Vector3(0.32,0.006,83),rut)
-	block(Vector3(0,0.015,-11),Vector3(56,0.014,4.6),khaki)
-	block(Vector3(34,0.01,0),Vector3(16,0.015,84),path)
-	block(Vector3(27,0.008,0),Vector3(3.2,0.015,82),khaki)
-	block(Vector3(0,-0.42,0),Vector3(650,0.08,650),V.material(Color("#108c99")))
-	var foam=V.material(Color("#a0e9d2"))
-	for i in range(100):
-		block(Vector3(rng.randf_range(42.4,86),-0.36,rng.randf_range(-64,64)),Vector3(0.13,0.02,rng.randf_range(0.7,5.5)),foam)
-	for i in range(32):
-		var angle=i*TAU/32
-		var distance=rng.randf_range(75,115)
-		var height=rng.randf_range(20,54) if cos(angle)<0.6 else rng.randf_range(4,17)
-		place(boulder,basalt if i%3==0 else jade,Vector3(cos(angle)*distance,-4,sin(angle)*distance),Vector3(50,height,42))
-	for s in [-1,1]:
-		block(Vector3(s*e,0.55,0),Vector3(0.6,1.1,e*2),timber,true)
-		block(Vector3(0,0.55,s*e),Vector3(e*2,1.1,0.6),timber,true)
-		for j in range(-40,41,5):
-			block(Vector3(s*41.7,0.8,j),Vector3(0.4,1.6,0.4),steel)
-			block(Vector3(j,0.8,s*41.7),Vector3(0.4,1.6,0.4),steel)
+		for j in range(-40,41,10):
+			block(Vector3(s*41.7,0.43,j),Vector3(0.17,0.86,0.17),steel)
+			block(Vector3(j,0.43,s*41.7),Vector3(0.17,0.86,0.17),steel)
 	ridge()
 	station()
 	# Staggered lines of cover leave the four patrol lanes traversable.
@@ -116,7 +80,21 @@ func build(arena) -> void:
 		var size=rng.randf_range(0.38,1.25)
 		fan(p,size,5,true)
 	verge()
+	for p in [Vector3(-5.3,0,29),Vector3(6.6,0,27.5),Vector3(-7.3,0,17),Vector3(7,0,12.5)]:
+		palm(p,rng.randf_range(6.3,8.0))
+	tower(Vector3(18,0,2))
+	tower(Vector3(-21,0,-12))
 	flush()
+
+func tower(p: Vector3) -> void:
+	for s in [-1,1]:
+		for t in [-1,1]:
+			block(p+Vector3(s*1.35,4.0,t*1.35),Vector3(0.17,8,0.17),timber,true)
+			block(p+Vector3(s*1.35,3.0,0),Vector3(0.12,3.9,0.13),steel,false,Vector3(0.75*t,0,0))
+		block(p+Vector3(0,6.45,1.35*s),Vector3(2.9,0.93,0.12),timber,true)
+		block(p+Vector3(1.35*s,6.45,0),Vector3(0.12,0.93,2.9),timber,true)
+	block(p+Vector3.UP*6,Vector3(3.35,0.18,3.35),steel,true)
+	block(p+Vector3.UP*8.15,Vector3(3.55,0.22,3.55),teal,true)
 
 func verge() -> void:
 	# Non-colliding verge and horizon trees have their own visual seed.
@@ -128,17 +106,34 @@ func verge() -> void:
 		var size=visual_rng.randf_range(0.16,0.85)
 		var x=s*visual_rng.randf_range(2.1,3.8)
 		if abs(z+11)<2.5: continue
-		block(Vector3(x,0.008,z),Vector3(size,0.01,size*1.25),path,false,Vector3(0,z,0))
+		for j in range(5):
+			var base=Vector3(x+visual_rng.randf_range(-0.15,1.6)*s,0,z+visual_rng.randf_range(-0.5,0.5))
+			var amount=visual_rng.randf_range(0.38,1.42)
+			place(tuft,moss if j%2==0 else lime,base,Vector3.ONE*amount,Vector3(0,z+j,0))
+		if i%6==0:
+			var center=Vector3(x+s*0.68,0.39,z)
+			for k in range(5):
+				var angle=k*TAU/5.0
+				place(boulder,scarlet if i%12==0 else flower,center+Vector3(cos(angle),0,sin(angle))*0.085,Vector3(0.142,0.072,0.145))
+			place(boulder,gold,center+Vector3.UP*0.04,Vector3(0.08,0.062,0.08))
+			place(tuft,jade,Vector3(center.x,0,z),Vector3.ONE*1.3)
 		if i%4==0:
 			place(boulder,basalt,Vector3(x,0,z),Vector3(size*0.68,size*0.18,size*0.55))
 		else: fan(Vector3(x,0,z),size,5,true)
+	for i in range(560):
+		var pos=Vector3(visual_rng.randf_range(-39,25),0,visual_rng.randf_range(-40,40))
+		if absf(pos.x)<2.9 or absf(pos.z+11)<2.6: continue
+		place(tuft,moss if i%2 else lime,pos,Vector3.ONE*visual_rng.randf_range(0.9,2.8),Vector3(0,i,0))
 	for i in range(124):
 		var p=Vector3(visual_rng.randf_range(-52,39),0,visual_rng.randf_range(44,59)*(-1 if i%2 else 1))
 		if i%3==0: p=Vector3(visual_rng.randf_range(-58,-44),0,visual_rng.randf_range(-47,47))
 		var h=visual_rng.randf_range(5.5,15)
 		place(trunk,timber,p+Vector3.UP*h/2,Vector3(1.85,h,1.85))
-		place(boulder,jade,p+Vector3.UP*(h-1.6),Vector3(8.2,3.5,8))
-		place(boulder,moss if i%4==0 else jade,p+Vector3.UP*h,Vector3(7,3.2,6))
+		if i%3==0: fan(p+Vector3.UP*h,4.5,8,false)
+		else:
+			for j in range(4):
+				var crown=p+Vector3(1.6*cos(j*2.7),h-1+j*0.48,1.6*sin(j*2.7))
+				place(boulder,moss if (i+j)%5==0 else jade,crown,Vector3(5,3.2,4.7))
 	for i in range(92):
 		var p=Vector3(visual_rng.randf_range(-39,24),0,visual_rng.randf_range(-39,39))
 		if abs(p.x)<4 or abs(p.z+11)<3 or (p.x<-9 and p.x>-19 and abs(p.z)<20): continue
@@ -199,10 +194,13 @@ func fan(p: Vector3,length: float,count: int,understory: bool) -> void:
 		var angle=start+i*TAU/count+rng.randf_range(-0.15,0.15)
 		var rise=rng.randf_range(0.38,1.12) if understory else rng.randf_range(-0.23,0.42)
 		var size=length*rng.randf_range(0.8,1.2)
-		place(frond,[jade,moss,lime][i%3],p,Vector3(size,size,size),Vector3(0,angle,rise))
+		place(frond if understory else palm_leaf,[jade,moss,lime][i%3],p,Vector3(size,size,size),Vector3(0,angle,rise))
 
 func palm(p: Vector3,h: float) -> void:
-	place(trunk,timber,p+Vector3.UP*h/2,Vector3(1,h,1))
+	place(trunk,bark,p+Vector3.UP*h/2,Vector3(1.34,h,1.34))
+	for j in range(int(h/0.32)):
+		var width=0.27-j*0.006
+		place(trunk,timber,p+Vector3.UP*(j*0.32+0.12),Vector3(width*5.6,0.07,width*5.6))
 	var body=StaticBody3D.new()
 	var hit=CollisionShape3D.new()
 	hit.shape=CylinderShape3D.new()
@@ -211,12 +209,15 @@ func palm(p: Vector3,h: float) -> void:
 	body.add_child(hit)
 	body.position=p+Vector3.UP*h/2
 	a.terrain.add_child(body)
-	fan(p+Vector3.UP*h,h*0.45,10,false)
+	fan(p+Vector3.UP*h,h*0.53,13,false)
 	fan(p,1.4,7,true)
 
 func crate(p: Vector3,h: float) -> void:
 	block(p+Vector3.UP*h/2,Vector3(h,h,h),timber,true)
 	for side in [-1,1]:
+		for top in [0.07,h-0.07]:
+			block(p+Vector3(0,top,side*h/2),Vector3(h,0.105,0.09),timber)
+		block(p+Vector3(0,h*0.5,side*(h*0.5+0.021)),Vector3(0.104,h*1.11,0.061),timber,false,Vector3(0,0,0.64))
 		block(p+Vector3(side*h*0.36,h*0.5,0),Vector3(0.14,h+0.03,h+0.04),steel)
 		block(p+Vector3(0,h*0.74,side*(h/2+0.01)),Vector3(h*0.44,0.14,0.025),ivory)
 

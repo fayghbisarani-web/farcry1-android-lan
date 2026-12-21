@@ -11,6 +11,8 @@ on:
       - 'main.tscn'
       - 'scripts/**'
       - 'maps/**'
+      - 'interface/**'
+      - 'textures/**'
       - 'tests/**'
       - 'tooling/**'
       - '.github/workflows/android-debug.yml'
@@ -53,13 +55,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/VerdantFrontier-debug.apk build/VerdantFrontier_v0.5.0_Android.apk
-          sha256sum build/VerdantFrontier_v0.5.0_Android.apk
-          if gh release view v0.5.0-debug >/dev/null 2>&1; then
+          cp build/VerdantFrontier-debug.apk build/VerdantFrontier_v0.6.0_Android.apk
+          sha256sum build/VerdantFrontier_v0.6.0_Android.apk
+          if gh release view v0.6.0-debug >/dev/null 2>&1; then
             echo "Preserving the existing signed build. Bump the version before publishing again."
             exit 0
           fi
-          gh release create v0.5.0-debug build/VerdantFrontier_v0.5.0_Android.apk \
+          gh release create v0.6.0-debug build/VerdantFrontier_v0.6.0_Android.apk \
             --target "$GITHUB_SHA" --prerelease \
-            --title "Verdant Frontier 0.5.0 | Field Armory" \
-            --notes "Choose Target practice to try the rifle, pistol, LMG and sniper. In Signal Run and LAN matches, start with two weapons and walk over glowing supply cases to get the rest. The two-arrow icon cycles weapons. Use version 0.5.0 on all devices. Temporary debug signing key. Physical hotspot testing pending."
+            --title "Verdant Frontier 0.6.0 | Hotspot & Island" \
+            --notes "Use 0.6.0 on every device. Enable the hotspot on the host phone, select multiplayer, Host and create a match. Join that hotspot and choose Client on the other phone. Enter the host IP if auto-discovery is blocked. Includes the Persian menu, four selectable outfits, new jungle materials, visible recoil, spatial gunfire and deep water. Debug signing only. Real phone testing pending."

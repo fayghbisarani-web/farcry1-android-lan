@@ -2,7 +2,9 @@ extends CharacterBody3D
 ## Host simulates all player movement. Clients render authoritative snapshots.
 var peer_id := 0
 var team := 0
+var outfit := 0
 var health := 100
+var drowned:=false
 const Arms=preload("res://scripts/armory.gd")
 const Models=preload("res://scripts/equipment.gd")
 var inventory:=Arms.START
@@ -74,6 +76,7 @@ func reload_magazine() -> void:
 		reload_time=Arms.RELOAD[weapon]
 
 func restock() -> void:
+	drowned=false
 	magazines=Arms.SIZE.duplicate()
 	reload_time=0
 	switch_time=0
@@ -90,10 +93,11 @@ func animate_stride(delta: float) -> void:
 	avatar.position.y=absf(sin(gait))*swing*0.08
 	avatar.get_node("Upper").rotation=Vector3(clampf(pitch,-0.75,0.75),sin(gait)*swing*0.11,cos(gait)*swing*0.06)
 
-func setup(id: int, group: int, local: bool, authoritative: bool) -> void:
+func setup(id: int, group: int, local: bool, authoritative: bool, selected:=0) -> void:
 	peer_id = id
 	local_view=local
 	team = group
+	outfit=selected
 	collision_layer = 2 if authoritative else 0
 	collision_mask = 3 if authoritative else 0
 	var collision = CollisionShape3D.new()
@@ -103,7 +107,7 @@ func setup(id: int, group: int, local: bool, authoritative: bool) -> void:
 	collision.shape = capsule
 	collision.position.y = 0.9
 	add_child(collision)
-	avatar = preload("res://scripts/visuals.gd").character(team)
+	avatar = preload("res://scripts/visuals.gd").character(team,outfit)
 	avatar.visible = not local
 	add_child(avatar)
 	show_weapon(weapon)

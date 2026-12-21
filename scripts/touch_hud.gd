@@ -4,6 +4,7 @@ const A=preload("res://scripts/armory.gd")
 signal cycle_pressed
 signal reload_pressed
 var scoped:=false
+var underwater:=false
 var weapon:=0
 var bullets:=24
 var inventory:=A.START
@@ -44,6 +45,7 @@ func _notification(what: int) -> void:
 
 func reset() -> void:
 	scoped=false
+	underwater=false
 	message_time=0
 	swap_flash=0
 	reload_fraction=-1
@@ -175,6 +177,11 @@ func caption(p: Vector2,txt: String,sz: int,tint: Color) -> void:
 
 func _draw() -> void:
 	var center=size/2
+	if underwater:
+		draw_rect(Rect2(Vector2.ZERO,size),Color(0.005,0.085,0.135,0.94))
+		caption(center,"DROWNED",38,Color("#8cd9e9"))
+		caption(center+Vector2(0,53),"Respawning…",22,Color.WHITE)
+		return
 	var amber=Color("#ffcc60")
 	var dark=Color(0.018,0.065,0.08,0.81)
 	draw_rect(Rect2(36,12,536,58),Color(0.01,0.047,0.055,0.57))

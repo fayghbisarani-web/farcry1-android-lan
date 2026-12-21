@@ -16,7 +16,7 @@ func start(arena) -> void:
 	for i in range(Island.PATROLS.size()):
 		var body=Fighter.new()
 		arena.add_child(body)
-		body.setup(-1-i,3,false,true)
+		body.setup(-1-i,3,false,true,preload("res://scripts/identities.gd").GUARD)
 		var route=Island.PATROLS[i]
 		body.position=route[0]+Vector3.UP*0.05
 		body.health=50

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Low-poly field equipment. Bake each rigid part into a single vertex-colour mesh.
 const A=preload("res://scripts/armory.gd")
+const Profiles=preload("res://scripts/identities.gd")
 const INK=Color("#151b23")
 const RUBBER=Color("#242a2c")
 const BODY=Color("#394653")
@@ -90,8 +91,8 @@ func finish() -> ArrayMesh:
 	mesh.surface_set_material(0,mat)
 	return mesh
 
-static func part(index: int,component: String) -> MeshInstance3D:
-	var key=component+str(index)
+static func part(index: int,component: String,outfit:=0) -> MeshInstance3D:
+	var key=component+str(index)+"_"+str(outfit)
 	if not cache.has(key):
 		var b=new()
 		match component:
@@ -99,7 +100,7 @@ static func part(index: int,component: String) -> MeshInstance3D:
 				if index==A.PISTOL: b.pistol()
 				else: b.long_arm(index)
 			"Magazine": b.magazine(index)
-			"Hands": b.hands(index)
+			"Hands": b.hands(index,Profiles.UNIFORM[outfit])
 		cache[key]=b.finish()
 	var result=MeshInstance3D.new()
 	result.name=component
@@ -213,7 +214,7 @@ func magazine(index: int) -> void:
 		slab(Vector3(0,-h/2-0.045,-0.112),Vector3(0.062,h,0.092),RUBBER,Vector3(11,0,0))
 		slab(Vector3(0,-h-0.04,-0.125),Vector3(0.067,0.021,0.096),BODY,Vector3(11,0,0))
 
-func hands(index: int) -> void:
+func hands(index: int,sleeve: Color) -> void:
 	var pistol_grip=index==A.PISTOL
 	var palm=Vector3(0.01,-0.096,0.055)
 	var front=Vector3(-0.037,-0.101,0.005) if pistol_grip else Vector3(-0.045,-0.05,-0.298)
@@ -223,7 +224,7 @@ func hands(index: int) -> void:
 		var elbow=grip+Vector3(0.22 if s>0 else -0.189,-0.235,0.378)
 		var axis=elbow-cuff
 		var rot=Basis.looking_at(-axis.normalized(),Vector3.UP).get_euler()*180/PI
-		oval((cuff+elbow)*0.5,Vector3(0.136,0.14,axis.length()+0.16),OLIVE,rot)
+		oval((cuff+elbow)*0.5,Vector3(0.136,0.14,axis.length()+0.16),sleeve,rot)
 		for j in range(3):
 			var pos=cuff+axis*(0.03+j*0.097)
 			slab(pos,Vector3(0.115+j*0.008,0.118+j*0.008,0.034),INK if j==0 else GLOVE,rot,0.58)

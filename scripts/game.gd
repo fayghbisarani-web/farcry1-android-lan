@@ -1,5 +1,5 @@
 extends Node
-## Verdant Frontier v0.5. Offline operation and host-authoritative LAN.
+## Verdant Frontier v0.6. Offline operation and host-authoritative LAN.
 const Operation=preload("res://scripts/operation.gd")
 const Sounds=preload("res://scripts/sounds.gd")
 const Arena = preload("res://scripts/arena.gd")
@@ -11,25 +11,28 @@ const Arms=preload("res://scripts/armory.gd")
 const Viewmodel=preload("res://scripts/viewmodel.gd")
 const Supplies=preload("res://scripts/supplies.gd")
 const PORT = 27888
-const PROTOCOL = 5
+const PROTOCOL = 6
+const Front=preload("res://scripts/front.gd")
+const Profiles=preload("res://scripts/identities.gd")
+const Hotspot=preload("res://scripts/hotspot.gd")
+var lookup=Hotspot.new()
+var outfit:=Profiles.read()
+var kick:=Vector2.ZERO
+var kick_index:=0
+var was_drowned:=false
 const MAX_PLAYERS = 8
-const MENU_SIZE = Vector2(520,674)
 const MODES = ["Free for all","Pairs (2 per team)","Squads (4 per team)"]
 var arena: Node3D
 var camera: Camera3D
 var preview_camera: Camera3D
 var canvas: CanvasLayer
-var menu: Control
-var menu_panel: PanelContainer
+var menu=Front.new()
+var menu_panel: Control
 var hud: Control
 var touch: Control
 var status: Label
 var stats: Label
 var roster: Label
-var address: LineEdit
-var mode_select: OptionButton
-var map_select: OptionButton
-var map_description: Label
 var host_label: Label
 var players: Dictionary = {}
 var slots: Dictionary = {}
@@ -83,7 +86,7 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(on_peer_connected)
 	multiplayer.peer_disconnected.connect(on_peer_disconnected)
 	multiplayer.connected_to_server.connect(on_connected)
-	multiplayer.connection_failed.connect(func(): end_session("Connection failed. Check host IP and Wi-Fi."))
+	multiplayer.connection_failed.connect(func(): end_session("اتصال برقرار نشد. نشانی و هات‌اسپات را بررسی کن."))
 	multiplayer.server_disconnected.connect(func(): end_session("Returned to menu." if leaving else "Host disconnected."))
 
 func paint(b: Button,primary:=false) -> void:
@@ -127,76 +130,15 @@ func label(text: String, parent: Control, size: int) -> Label:
 func build_ui() -> void:
 	canvas=CanvasLayer.new()
 	add_child(canvas)
-	menu=Control.new()
 	canvas.add_child(menu)
-	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# Android follows the device locale. On Persian/Arabic phones an inherited RTL
-	# layout mirrored the manually positioned menu almost completely off-screen.
-	# Keep the game UI spatially LTR and fit the panel to the viewport so it remains
-	# visible across aspect ratios and display cutouts.
-	menu.layout_direction=Control.LAYOUT_DIRECTION_LTR
-	menu_panel=PanelContainer.new()
-	menu_panel.name="MainMenuPanel"
-	menu.add_child(menu_panel)
-	menu_panel.layout_direction=Control.LAYOUT_DIRECTION_LTR
-	menu_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	menu_panel.custom_minimum_size=MENU_SIZE
-	menu_panel.size=MENU_SIZE
-	var style=StyleBoxFlat.new()
-	style.bg_color=Color(0.021,0.076,0.085,0.955)
-	style.border_color=Color("#47766e")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(12)
+	menu.mount(self)
+	menu_panel=menu.panel
+	status=menu.status
+	var style=menu.style(Color("#11191b"),Color("#c7973e"))
 	style.content_margin_left=28
 	style.content_margin_right=28
 	style.content_margin_top=20
 	style.content_margin_bottom=20
-	menu_panel.add_theme_stylebox_override("panel",style)
-	var stack=VBoxContainer.new()
-	menu_panel.add_child(stack)
-	stack.layout_direction=Control.LAYOUT_DIRECTION_LTR
-	stack.add_theme_constant_override("separation",8)
-	label("RECON   /   01      •      FIELD TEST   0.5.0",stack,15).add_theme_color_override("font_color",Color("#7dddd0"))
-	label("VERDANT FRONTIER",stack,36)
-	var solo=button("PLAY SOLO   /   Signal Run",stack,start_operation)
-	solo.custom_minimum_size.y=60
-	paint(solo,true)
-	label("Scout the relay, recover the data and extract.",stack,17)
-	stack.add_child(HSeparator.new())
-	label("PRACTICE   /   LOCAL MULTIPLAYER",stack,16).add_theme_color_override("font_color",Color("#7dddd0"))
-	map_select=OptionButton.new()
-	stack.add_child(map_select)
-	map_select.custom_minimum_size.y=44
-	map_select.add_theme_font_size_override("font_size",18)
-	paint(map_select)
-	for map_id in Catalog.IDS:
-		map_select.add_item(Catalog.read_map(map_id)["name"])
-	map_select.item_selected.connect(func(index): select_map(Catalog.IDS[index]))
-	map_description=label(str(arena.map_data["description"]),stack,15)
-	map_description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	map_description.custom_minimum_size=Vector2(450,38)
-	button("Target practice",stack,func(): start_training())
-	mode_select=OptionButton.new()
-	stack.add_child(mode_select)
-	mode_select.custom_minimum_size.y=46
-	mode_select.add_theme_font_size_override("font_size",18)
-	paint(mode_select)
-	for name_text in MODES: mode_select.add_item(name_text)
-	button("Host LAN match",stack,func(): start_host(mode_select.selected,PORT))
-	var row=HBoxContainer.new()
-	stack.add_child(row)
-	address=LineEdit.new()
-	address.placeholder_text="Host IP    192.168.x.x"
-	address.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_DEFAULT
-	address.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	address.max_length=45
-	address.custom_minimum_size.y=48
-	address.add_theme_font_size_override("font_size",20)
-	row.add_child(address)
-	button("Join LAN",row,func(): start_client(address.text.strip_edges(),PORT))
-	status=label("Same Wi-Fi / hotspot. No internet required.",stack,17)
-	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	status.custom_minimum_size=Vector2(420,46)
 	hud=Control.new()
 	hud.layout_direction=Control.LAYOUT_DIRECTION_LTR
 	canvas.add_child(hud)
@@ -243,13 +185,7 @@ func build_ui() -> void:
 	debrief.hide()
 
 func fit_menu() -> void:
-	if not is_instance_valid(menu_panel): return
-	var view_size=get_viewport().get_visible_rect().size
-	if view_size.x<=0 or view_size.y<=0: return
-	var fit_scale=minf(1.0,minf((view_size.x-24.0)/MENU_SIZE.x,(view_size.y-24.0)/MENU_SIZE.y))
-	fit_scale=maxf(0.35,fit_scale)
-	menu_panel.scale=Vector2.ONE*fit_scale
-	menu_panel.position=Vector2(minf(0.055*view_size.x,(view_size.x-MENU_SIZE.x*fit_scale)*0.5),(view_size.y-MENU_SIZE.y*fit_scale)*0.5)
+	if is_instance_valid(menu): menu.fit()
 
 func private_ipv4_rank(value: String) -> int:
 	if value.begins_with("192.168."): return 0
@@ -260,10 +196,7 @@ func private_ipv4_rank(value: String) -> int:
 	return 3
 
 func host_ips() -> String:
-	var ips: Array[String]=[]
-	for value in IP.get_local_addresses():
-		if value.contains(".") and not value.contains(":") and not value.begins_with("127.") and not value.begins_with("169.254."):
-			if not ips.has(value): ips.append(value)
+	var ips=Hotspot.interfaces()
 	ips.sort_custom(func(a,b): return private_ipv4_rank(a)<private_ipv4_rank(b))
 	return ", ".join(ips) if not ips.is_empty() else "NO LAN IP"
 
@@ -277,8 +210,6 @@ func select_map(id: String) -> bool:
 		preview_camera.look_at(Vector3(-12,3,-11))
 	else:
 		preview_camera.look_at(Vector3.ZERO)
-	if is_instance_valid(map_select): map_select.select(Catalog.IDS.find(id))
-	if is_instance_valid(map_description): map_description.text=str(arena.map_data["description"])
 	return true
 
 func start_operation() -> bool:
@@ -326,39 +257,55 @@ func start_host(selected: int, port: int = PORT, map_id: String="") -> bool:
 	end_session("")
 	if not map_id.is_empty() and not select_map(map_id): return false
 	var peer=ENetMultiplayerPeer.new()
+	peer.set_bind_ip("0.0.0.0")
 	var result=peer.create_server(port,MAX_PLAYERS-1)
 	if result!=OK:
-		status.text="Could not host: "+error_string(result)
+		status.text="ساخت مسابقه ممکن نشد. دوباره تلاش کن."
 		return false
 	multiplayer.multiplayer_peer=peer
 	hosting=true
 	mode=clampi(selected,0,2)
+	lookup.start(true,port)
 	add_player(1,0,0)
 	enter_game()
 	return true
+
+func search_host(port: int=PORT) -> void:
+	if joined or waiting: return
+	if lookup.start(false,port):
+		status.text="در جست‌وجوی میزبان روی همین شبکه…"
+	else:
+		status.text="جست‌وجو در دسترس نیست. نشانی میزبان را وارد کن."
+
+func _exit_tree() -> void:
+	lookup.stop()
 
 func start_client(ip: String, port: int = PORT) -> bool:
 	end_session("")
 	for i in range(10):
 		ip=ip.replace("۰۱۲۳۴۵۶۷۸۹"[i],str(i)).replace("٠١٢٣٤٥٦٧٨٩"[i],str(i))
 	ip=ip.replace("٫",".")
-	if not ip.is_valid_ip_address():
-		status.text="Enter host's local IP address."
+	if not Hotspot.local(ip):
+		status.text="نشانی شبکهٔ محلی میزبان را وارد کن."
 		return false
 	var peer=ENetMultiplayerPeer.new()
+	peer.set_bind_ip(Hotspot.bind_for(ip))
 	var result=peer.create_client(ip,port)
 	if result!=OK:
-		status.text="Could not connect: "+error_string(result)
+		status.text="اتصال برقرار نشد. شبکه را بررسی کن."
 		return false
 	multiplayer.multiplayer_peer=peer
 	waiting=true
+	menu.busy=true
 	wait_time=0
-	status.text="Connecting to "+ip+"…"
+	status.text="در حال اتصال به "+ip+" …"
 	return true
 
 func enter_game() -> void:
 	waiting=false
 	joined=true
+	menu.busy=false
+	menu.address.release_focus()
 	menu.hide()
 	hud.show()
 	camera.current=true
@@ -367,6 +314,7 @@ func enter_game() -> void:
 		supplies=Supplies.new()
 		arena.add_child(supplies)
 		supplies.setup(arena.map_id)
+	gun.outfit=outfit
 	gun.change(Arms.RIFLE,true)
 	gun.show()
 	if players.has(local_id()):
@@ -395,6 +343,12 @@ func leave_request() -> void:
 		leave_queue.append(id)
 
 func end_session(message: String) -> void:
+	var played=joined
+	lookup.stop()
+	menu.busy=false
+	kick=Vector2.ZERO
+	kick_index=0
+	was_drowned=false
 	if supplies!=null:
 		supplies.hide()
 		supplies.queue_free()
@@ -437,17 +391,18 @@ func end_session(message: String) -> void:
 	if is_instance_valid(preview_camera): preview_camera.current=true
 	if is_instance_valid(menu): menu.show()
 	if is_instance_valid(hud): hud.hide()
-	if is_instance_valid(status): status.text=message if not message.is_empty() else "Same Wi-Fi / hotspot. No internet required."
+	if played: menu.show_page("home")
+	if not message.is_empty() and message!="Returned to menu.": status.text=message
 
 func local_id() -> int:
 	return 1 if hosting else multiplayer.get_unique_id()
 
-func add_player(id: int, slot: int, team: int) -> void:
+func add_player(id: int, slot: int, team: int, appearance: int=-1) -> void:
 	if players.has(id): return
 	var p=Fighter.new()
 	p.name="P_"+str(id)
 	arena.add_child(p)
-	p.setup(id,team,id==local_id(),hosting)
+	p.setup(id,team,id==local_id(),hosting,outfit if not Profiles.valid(appearance) else appearance)
 	p.position=arena.spawn_point(slot)
 	p.aim_yaw=atan2(p.position.x,p.position.z)
 	p.rotation.y=p.aim_yaw
@@ -485,19 +440,20 @@ func on_peer_disconnected(id: int) -> void:
 		remove_player(id)
 
 func on_connected() -> void:
-	hello.rpc_id(1,PROTOCOL)
+	hello.rpc_id(1,PROTOCOL | (outfit<<8))
 
 @rpc("any_peer","call_remote","reliable")
 func hello(version: int) -> void:
 	if not hosting or training: return
 	var id=multiplayer.get_remote_sender_id()
-	if version!=PROTOCOL or players.size()>=MAX_PLAYERS:
-		rejected.rpc_id(id,"Incompatible or full match.")
+	var skin=version>>8
+	if (version & 255)!=PROTOCOL or not Profiles.valid(skin) or players.size()>=MAX_PLAYERS:
+		rejected.rpc_id(id,"نسخه‌ها یکسان نیستند یا ظرفیت مسابقه پر است.")
 		return
 	if players.has(id): return
 	var slot=next_slot()
 	var team=slot % [8,4,2][mode]
-	add_player(id,slot,team)
+	add_player(id,slot,team,skin)
 	welcome.rpc_id(id,mode,arena.map_id,Catalog.digest(arena.map_id))
 
 @rpc("authority","call_remote","reliable")
@@ -507,7 +463,7 @@ func rejected(message: String) -> void:
 @rpc("authority","call_remote","reliable")
 func welcome(match_mode: int, id: String, map_hash: String) -> void:
 	if not Catalog.IDS.has(id) or Catalog.digest(id)!=map_hash:
-		end_session("Map data differs from host. Install the same game update.")
+		end_session("نقشه‌ها متفاوت‌اند. نسخهٔ یکسان نصب کن.")
 		return
 	if not select_map(id):
 		end_session("Unable to load host map.")
@@ -553,7 +509,9 @@ func apply_gear(id: int,cycle: bool) -> void:
 	else: players[id].reload_magazine()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not joined: return
+	if not joined:
+		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE: menu.go_back()
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		var speed=0.00094 if aiming else 0.0025
 		yaw-=event.relative.x*speed
@@ -566,7 +524,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
-		if joined or waiting: request_exit()
+		if joined: request_exit()
+		elif menu.page!="home": menu.go_back()
 		else: get_tree().quit()
 
 func read_input() -> Array:
@@ -579,14 +538,26 @@ func read_input() -> Array:
 	yaw=wrapf(yaw-look.x*speed,-PI,PI)
 	pitch=clampf(pitch-look.y*speed,-1.45,1.45)
 	var move: Vector2=touch.move
+	kick=kick.lerp(Vector2.ZERO,1.0-exp(-get_physics_process_delta_time()*6.0))
 	if not touch.touch_enabled:
 		move+=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
-	return [move.limit_length(),yaw,pitch,touch.take_fire() or (not touch.touch_enabled and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)),touch.take_jump() or Input.is_key_pressed(KEY_SPACE)]
+	return [move.limit_length(),yaw+kick.x,clampf(pitch+kick.y,-1.45,1.45),touch.take_fire() or (not touch.touch_enabled and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)),touch.take_jump() or Input.is_key_pressed(KEY_SPACE)]
 
 func _physics_process(delta: float) -> void:
+	if lookup.socket!=null:
+		lookup.available=players.size()<MAX_PLAYERS
+		var response=lookup.poll(delta)
+		if response!="":
+			var endpoint=lookup.port-1
+			lookup.stop()
+			if response=="timeout": status.text="میزبان پیدا نشد. نشانی بالای صفحهٔ میزبان را وارد کن."
+			elif response=="full": status.text="ظرفیت مسابقه تکمیل است."
+			else:
+				menu.address.text=response
+				start_client(response,endpoint)
 	if waiting:
 		wait_time+=delta
-		if wait_time>10: end_session("Connection timed out. Check hotspot and IP.")
+		if wait_time>10: end_session("مهلت اتصال تمام شد. شبکه و نشانی را بررسی کن.")
 	if not joined: return
 	if operation!=null and operation.complete: return
 	if leaving:
@@ -629,6 +600,15 @@ func _physics_process(delta: float) -> void:
 						touch.scoped=false
 				continue
 			p.simulate(delta)
+			if arena.submerged(p.position):
+				p.health=0
+				p.deaths+=1
+				p.drowned=true
+				p.respawn_time=3.0
+				p.collision_layer=0
+				p.velocity=Vector3.ZERO
+				p.avatar.hide()
+				continue
 			if supplies!=null: p.collect(supplies.caches)
 			p.animate_stride(delta)
 			if p.fire_held and p.input_age<0.65 and p.cooldown<=0 and p.switch_time<=0 and p.reload_time<=0 and p.ammo>0:
@@ -665,7 +645,12 @@ func _physics_process(delta: float) -> void:
 			camera.position=desired_camera
 		else:
 			camera.position=camera.position.lerp(desired_camera,minf(delta*18.0,1.0))
-		camera.rotation=Vector3(pitch,yaw,0)
+		camera.rotation=Vector3(clampf(pitch+kick.y,-1.45,1.45),yaw+kick.x,kick.x*0.55)
+		if local.drowned and not was_drowned:
+			sfx.play_cue("splash")
+			touch.reset()
+		was_drowned=local.drowned
+		touch.underwater=local.drowned
 		if operation!=null:
 			operation.update(self,local,delta)
 			if operation.complete: return
@@ -677,7 +662,7 @@ func _physics_process(delta: float) -> void:
 		prior_hp=local.health
 		touch.track(camera,operation,delta,local)
 		stats.text="HP %03d   |   SCORE %d" % [local.health,local.score]
-		if local.health<=0: stats.text+="   RESPAWNING…"
+		if local.health<=0: stats.text="DROWNED   /   RESPAWNING…" if local.drowned else "RESPAWNING…"
 		if operation!=null:
 			roster.text="02    /    REACH THE BEACH" if operation.carrying else "01    /    DOWNLOAD DATA"
 			roster.text+="\n"+("ALERT   •   Seek cover" if operation.alert_count>0 else "Undetected")
@@ -729,10 +714,24 @@ func shoot(p: CharacterBody3D) -> void:
 		shot_feedback(confirmed,p.weapon)
 	elif not training and peer_ready(p.peer_id):
 		shot_feedback.rpc_id(p.peer_id,confirmed,p.weapon)
+	if not training:
+		if p.peer_id!=1: sfx.distant(eye,p.weapon)
+		for other in players:
+			if other!=1 and other!=p.peer_id and peer_ready(other):
+				hear_shot.rpc_id(other,eye,p.weapon)
+
+@rpc("authority","call_remote","unreliable")
+func hear_shot(pos: Vector3,weapon: int) -> void:
+	if joined and not hosting: sfx.distant(pos,weapon)
 
 @rpc("authority","call_remote","unreliable")
 func shot_feedback(confirmed: bool,kind: int) -> void:
 	flash=0.055
+	kick_index+=1
+	var bump: float=[0.034,0.049,0.027,0.077][kind]
+	if aiming: bump*=0.59
+	kick.x=clampf(kick.x+sin(kick_index*2.35)*bump*0.32,-0.035,0.035)
+	kick.y=minf(kick.y+bump,0.107)
 	gun.recoil=Arms.KICK[kind]
 	sfx.play_cue(Arms.SOUNDS[kind])
 	if confirmed:
@@ -751,7 +750,7 @@ func make_snapshot() -> Array:
 	var state=[]
 	for id in players:
 		var p=players[id]
-		state.append([id,slots[id],p.team,p.position,p.rotation.y,p.health,p.ammo,p.score,p.deaths,maxf(0,p.reload_time),p.weapon,p.inventory,p.pitch])
+		state.append([id,slots[id],p.team,p.position,p.rotation.y,p.health,p.ammo,p.score,p.deaths,maxf(0,p.reload_time),p.weapon,p.inventory,p.pitch,p.outfit,p.drowned])
 	return state
 
 @rpc("authority","call_remote","unreliable_ordered")
@@ -761,7 +760,7 @@ func snapshot(state: Array) -> void:
 	for row in state:
 		var id=int(row[0])
 		seen.append(id)
-		add_player(id,int(row[1]),int(row[2]))
+		add_player(id,int(row[1]),int(row[2]),int(row[13]))
 		var p=players[id]
 		p.apply_snapshot(row[3],row[4])
 		if id==local_id() and p.health<=0 and int(row[5])>0:
@@ -772,6 +771,7 @@ func snapshot(state: Array) -> void:
 		p.inventory=row[11]
 		if p.weapon!=int(row[10]): p.show_weapon(int(row[10]))
 		p.pitch=row[12]
+		p.drowned=row[14]
 		p.ammo=row[6]
 		p.score=row[7]
 		p.deaths=row[8]

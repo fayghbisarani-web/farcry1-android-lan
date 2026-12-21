@@ -14,6 +14,7 @@ var rock: StandardMaterial3D
 var metal: StandardMaterial3D
 var sand: StandardMaterial3D
 var coast:=false
+const Land=preload("res://scripts/landscape.gd")
 
 func _ready() -> void:
 	load_map(map_id)
@@ -38,6 +39,10 @@ func load_map(id: String) -> bool:
 	rock=mat(Color("#777d70"))
 	metal=mat(Color("#4b6061"))
 	sand=mat(Color("#baae82") if coast else Color("#90866c"))
+	Land.texture(soil,Land.GRASS,0.42)
+	Land.texture(sand,Land.DIRT,0.27,Color("#ffe6d2"))
+	Land.texture(rock,Land.ROCK,0.45)
+	Land.texture(bark,Land.WOOD,0.41,Color("#93735a"))
 	build()
 	return true
 
@@ -117,30 +122,24 @@ func build() -> void:
 	var e=Environment.new()
 	e.background_mode=Environment.BG_SKY
 	var sky=Sky.new()
-	var sky_mat=ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color=Color("#146095") if coast else Color("#285779")
-	sky_mat.sky_horizon_color=Color("#96cddd")
-	sky_mat.sky_curve=0.36
-	sky_mat.sun_angle_max=8.0
-	sky_mat.ground_bottom_color=Color("#43584c")
-	sky_mat.ground_horizon_color=Color("#a6bba9")
-	sky.sky_material=sky_mat
+	sky.sky_material=Land.sky()
+	Land.mountains(terrain)
 	e.sky=sky
 	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color=Color("#d0e3f0")
-	e.ambient_light_energy=0.39
+	e.ambient_light_energy=0.47
 	e.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
 	e.tonemap_mode=Environment.TONE_MAPPER_LINEAR
 	e.fog_enabled=true
 	e.fog_light_color=Color("#8bb8c2")
 	e.fog_sky_affect=0.08
-	e.fog_density=0.0035 if coast else 0.007
+	e.fog_density=0.00395 if coast else 0.0058
 	env.environment=e
 	terrain.add_child(env)
 	var sun=DirectionalLight3D.new()
-	sun.rotation_degrees=Vector3(-48,-35,0)
+	sun.rotation_degrees=Vector3(-39,-58,0)
 	sun.light_color=Color("#fff1d2")
-	sun.light_energy=0.72
+	sun.light_energy=0.96
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=45.0
 	terrain.add_child(sun)
@@ -153,9 +152,10 @@ func build() -> void:
 	box_at(Vector3(0,0.02,0),Vector3(extent*1.88,0.035,4.6),sand)
 	for side in [-1,1]:
 		box_at(Vector3(side*extent,1,0),Vector3(1,2,extent*2),rock,true)
-		box_at(Vector3(0,1,side*extent),Vector3(extent*2,2,1),rock,true)
+		if not coast or side<0:
+			box_at(Vector3(0,1,side*extent),Vector3(extent*2,2,1),rock,true)
 	if coast:
-		box_at(Vector3(0,-0.65,extent+29),Vector3(extent*3.1,0.15,56),mat(Color("#3a8b92")))
+		box_at(Vector3(0,-0.46,extent+29),Vector3(extent*3.1,0.15,60),Land.ocean())
 		for x in [-14,14]:
 			container_at(Vector3(x,0,-8),Color("#8c6747"))
 			container_at(Vector3(x+3,0,10),Color("#4c7776"))
@@ -181,6 +181,12 @@ func build() -> void:
 		var p=Vector3(rng.randf_range(-extent+6,extent-6),0.045,rng.randf_range(-extent+6,extent-6))
 		if abs(p.x)>5 and abs(p.z)>5:
 			box_at(p,Vector3(rng.randf_range(1,4),0.02,rng.randf_range(1,3)),mat(Color("#65724a")))
+
+func submerged(pos: Vector3) -> bool:
+	if pos.y < -6: return true
+	if not coast or pos.y > -1.85: return false
+	var edge=float(map_data.extent)
+	return maxf(absf(pos.x),absf(pos.z))>edge if map_id=="relay_cay" else pos.z>edge
 
 func spawn_point(slot: int) -> Vector3:
 	var p: Array=map_data["spawn_points"][slot%map_data["spawn_points"].size()]

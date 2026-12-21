@@ -6,7 +6,7 @@ config/name="Verdant Frontier"
 config/description="Original local-network jungle arena"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
-config/version="0.5.0"
+config/version="0.6.0"
 config/quit_on_go_back=false
 config/icon="res://recon.svg"
 

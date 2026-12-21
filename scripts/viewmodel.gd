@@ -7,6 +7,7 @@ var held: Node3D
 var muzzle: MeshInstance3D
 var pulse: OmniLight3D
 var kind:=-1
+var outfit:=0
 var recoil:=0.0
 var draw_time:=0.0
 var gait:=0.0
@@ -51,7 +52,7 @@ func change(index: int,instant:=false) -> void:
 		held.queue_free()
 	kind=index
 	held=Gear.world_weapon(index)
-	held.add_child(Gear.part(index,"Hands"))
+	held.add_child(Gear.part(index,"Hands",outfit))
 	layer.add_child(held)
 	# Keep the rear sight clear of the touch controls at 16:9.
 	origin=Vector3(0.17,-0.175,-0.49)
