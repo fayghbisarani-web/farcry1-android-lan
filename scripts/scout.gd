@@ -78,16 +78,16 @@ func head() -> void:
 	var hem=[0.119,0.084,0.126,0.123,0.112,0.081,0.096,0.102][actor]
 	var spread=0.211 if actor in [2,4,7] else 0.176
 	shell([[hem,0.08,0.063,258,55,-0.112,0.043],[hem+0.035,spread*0.82,0.095,232,93,-0.074,0.02],
-		[0.195,spread,0.154,208,106,-0.026],[0.213,spread*0.93,0.15,197,101,-0.031],
-		[0.244,spread*0.94,0.17,181,84,-0.016],[0.267,0.143,0.146,174,76,-0.015],
-		[0.291,0.146,0.15,164,70,-0.006],[0.319,0.114,0.118,155,58,-0.007]],scarf,actor)
+		[0.195,spread,0.154,208,106,-0.026],[0.213,spread*0.93,0.15,201,101,-0.031],
+		[0.244,spread*0.94,0.17,192,84,-0.016],[0.267,0.143,0.146,188,76,-0.015],
+		[0.289,0.134,0.129,181,68,-0.008],[0.306,0.113,0.099,177,58,-0.006],[0.312,0.083,0.076,175,46,-0.003]],scarf,actor)
 	for j in range(3):
 		oval(Vector3(0.112-j*0.012,hem+0.006,-0.159-j*0.006),Vector3(0.012,0.095-0.012*j,0.014),scarf.lightened(j*0.08),Vector3(0,0,-7))
 	var pigment=1.0 if hat_dye==0 else 0.09
 	match kit:
 		0:
 			shell([[0.489,0.10,0.115,62,53],[0.513,0.134,0.126,54,60,0,0.023],[0.547,0.133,0.129,39,59,0.005,0.022],[0.583,0.111,0.113,19,46,0.009,0.006],[0.599,0.066,0.069,9,23,0.006,-0.01],[0.60,0.001,0.001,9,1]],cap,0,pigment)
-			cylinder(Vector3(0,0.489,0),0.112,0.014,BLACK,Vector3.ZERO)
+			cylinder(Vector3(0,0.495,0),0.121,0.014,BLACK,Vector3.ZERO)
 			oval(Vector3(0.108,0.502,0.012),Vector3(0.107,0.107,0.217),cap,Vector3(0,0,-24))
 		1:
 			oval(Vector3(0,0.49,-0.013),Vector3(0.406,0.023,0.383),cap,Vector3(-4,0,3))
@@ -116,8 +116,8 @@ func head() -> void:
 				var a=j*TAU/28
 				cylinder(Vector3(0.121*sin(a),0.497,0.121*cos(a)),0.003,0.034,cap.lightened(0.08),Vector3.ZERO)
 		6:
-			shell([[0.495,0.11,0.121,63,54],[0.554,0.11,0.123,40,56],[0.592,0.075,0.087,15,35],[0.601,0.002,0.002,12,1]],cap,6,pigment)
-			oval(Vector3(0,0.505,-0.112),Vector3(0.237,0.018,0.205),cap,Vector3(-6,0,0))
+			shell([[0.484,0.11,0.121,63,54],[0.554,0.11,0.123,40,56],[0.592,0.075,0.087,15,35],[0.601,0.002,0.002,12,1]],cap,6,pigment)
+			oval(Vector3(0,0.489,-0.104),Vector3(0.237,0.018,0.205),cap,Vector3(-6,0,0))
 			oval(Vector3(0,0.43,0.128),Vector3(0.116,0.242,0.105),Color("#30231d"),Vector3(-27,0,0))
 		7:
 			shell([[0.475,0.113,0.119,74,55],[0.498,0.144,0.151,62,70],[0.541,0.156,0.153,41,69],[0.562,0.14,0.157,30,62],[0.611,0.103,0.105,13,42],[0.622,0.002,0.002,8,1]],cap,7,pigment)
@@ -191,14 +191,26 @@ func arm(s: int) -> void:
 		cylinder(pos,0.086-0.002*i,0.033,cloth.lightened(0.02*(i%3)),ring+Vector3(7*sin(i),0,0))
 	cylinder(shoulder.lerp(elbow,0.36),0.094,0.061,team_color,ring)
 	cylinder(shoulder.lerp(elbow,0.83),0.089,0.049,cloth.darkened(0.16),ring)
-	oval(elbow,Vector3(0.145,0.15,0.142),skin)
+	var fabric=skin if actor in [0,1,3,5,6] else cloth
+	oval(elbow,Vector3(0.142,0.145,0.139),fabric)
+	oval(elbow+Vector3(0.031*s,-0.019,0.004),Vector3(0.112,0.14,0.147),cloth.darkened(0.28),rotation)
+	oval(elbow+Vector3(0.049*s,-0.022,0.014),Vector3(0.091,0.098,0.113),RUBBER,rotation)
 	var forearm=wrist-elbow
 	var basis=Basis.looking_at(forearm.normalized())
 	var axis=(basis*Basis(Vector3.RIGHT,PI/2)).get_euler()*180/PI
-	cylinder(elbow.lerp(wrist,0.493),0.054,forearm.length(),skin if actor in [0,1,3,5,6] else cloth,axis,1.25)
-	cylinder(wrist.lerp(elbow,0.19),0.063,0.072,RUBBER,axis)
-	cylinder(wrist.lerp(elbow,0.21),0.064,0.015,leather,axis)
-	oval(wrist,Vector3(0.11,0.112,0.132),BLACK)
+	var pose=basis.get_euler()*180/PI
+	cylinder(elbow.lerp(wrist,0.48),0.043,forearm.length()*0.91,fabric,axis,1.37)
+	oval(elbow.lerp(wrist,0.313),Vector3(0.13,0.137,forearm.length()*0.7),fabric,pose)
+	oval(elbow.lerp(wrist,0.483)+basis.y*0.019,Vector3(0.094,0.083,forearm.length()*0.59),fabric.lightened(0.026),pose)
+	cylinder(wrist.lerp(elbow,0.17),0.058,forearm.length()*0.29,RUBBER,axis,1.08)
+	for u in [0.07,0.24,0.29]:
+		cylinder(wrist.lerp(elbow,u),0.061+0.012*u,0.012,leather if u<0.25 else BLACK,axis)
+	var strap=wrist.lerp(elbow,0.18)-basis.x*s*0.05
+	slab(strap,Vector3(0.034,0.071,0.08),leather,pose,0.48)
+	slab(strap-basis.x*s*0.015,Vector3(0.013,0.042,0.052),RUBBER,pose)
+	oval(wrist,Vector3(0.112,0.114,0.14),BLACK)
+	for pad in range(3):
+		oval(wrist+Vector3(0.045*s,0.028-pad*0.026,-0.008),Vector3(0.024,0.026,0.051),leather)
 	for j in range(4):
 		oval(wrist+Vector3(s*0.01,0.037-j*0.022,-0.049),Vector3(0.085,0.023,0.045),GLOVE)
 

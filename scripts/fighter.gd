@@ -87,7 +87,7 @@ func pose_weapon(t: float) -> void:
 	if not is_instance_valid(carried): return
 	if weapon==Arms.KNIFE:
 		var cut=sin((1.0-t)*PI)
-		carried.position=Vector3(0.115-0.14*cut,0.045+0.08*t,-0.373-0.13*cut)
+		carried.position=Vector3(0.114-0.046*cut,0.04+0.035*t,-0.373-0.037*cut)
 		carried.rotation=Vector3(0.56,-0.42+cut*1.28,0.17-cut)
 	else:
 		carried.position=Vector3(0.098,0.103+t*0.014,(-0.40 if weapon!=Arms.PISTOL else -0.49)+t*0.054)
@@ -124,7 +124,8 @@ func restock() -> void:
 	drowned=false
 	elapsed_death=-1.0
 	if fall_mat!=null:
-		for item in avatar.find_children("*","MeshInstance3D",true,false): item.material_override=null
+		for item in avatar.find_children("*","MeshInstance3D",true,false):
+			if item!=attack_flash: item.material_override=null
 		fall_mat=null
 	impulse=0
 	pose_weapon(0.0)
@@ -201,7 +202,8 @@ func collapse(dt: float,authority: bool) -> void:
 			fall_mat.vertex_color_use_as_albedo=true
 			fall_mat.vertex_color_is_srgb=true
 			fall_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-			for item in avatar.find_children("*","MeshInstance3D",true,false): item.material_override=fall_mat
+			for item in avatar.find_children("*","MeshInstance3D",true,false):
+				if item!=attack_flash: item.material_override=fall_mat
 		fall_mat.albedo_color=Color(1,1,1,1.0-smoothstep(1.48,1.77,elapsed_death))
 
 func animate_stride(delta: float) -> void:

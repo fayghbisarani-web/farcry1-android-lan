@@ -428,7 +428,7 @@ func add_player(id: int, slot: int, team: int, appearance: int=-1, palette: int=
 	arena.add_child(p)
 	p.setup(id,team,id==local_id(),hosting,outfit if not Profiles.valid(appearance) else appearance,colors if appearance<0 else palette)
 	if id==local_id(): handles[id]=nickname
-	p.identify(handles.get(id,"P"+str(slot+1)))
+	p.identify(handles.get(id,Profiles.DEFAULT_NAME))
 	if slot<6 and arena.spawn_point(slot).distance_to(Spawns.SITES[arena.map_id][slot])<1.0: p.previous_spawn=slot
 	p.position=arena.spawn_point(slot)
 	p.aim_yaw=atan2(p.position.x,p.position.z)

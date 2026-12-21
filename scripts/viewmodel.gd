@@ -59,7 +59,7 @@ func change(index: int,instant:=false) -> void:
 	origin=Vector3(0.143,-0.167,-0.49)
 	rot=Vector3(2.4,12,-4.0)
 	if index==A.KNIFE:
-		origin=Vector3(0.155,-0.073,-0.427)
+		origin=Vector3(0.151,-0.125,-0.531)
 		rot=Vector3(13,56,-7)
 	elif index==A.PISTOL:
 		origin=Vector3(0.113,-0.12,-0.392)

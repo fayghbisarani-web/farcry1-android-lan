@@ -135,7 +135,8 @@ func pistol() -> void:
 	slab(Vector3(0,0.024,-0.06),Vector3(0.057,0.058,0.244),BLACK,Vector3.ZERO,0.36)
 	slab(Vector3(0,0.052,-0.06),Vector3(0.033,0.005,0.221),GILT)
 	slab(Vector3(0,0.021,0.064),Vector3(0.046,0.042,0.009),BODY)
-	cylinder(Vector3(0,0.021,-0.185),0.018,0.014,INK)
+	cylinder(Vector3(0,0.021,-0.185),0.018,0.014,GILT)
+	cylinder(Vector3(0,0.021,-0.193),0.013,0.004,Color("#080a10"))
 	slab(Vector3(0,-0.085,0.042),Vector3(0.052,0.133,0.077),RUBBER,Vector3(-14,0,0))
 	slab(Vector3(0,-0.077,-0.021),Vector3(0.017,0.012,0.091),INK)
 	slab(Vector3(0,-0.052,-0.064),Vector3(0.017,0.055,0.012),INK)
@@ -264,10 +265,19 @@ func hands(index: int,sleeve: Color) -> void:
 			slab(pos,Vector3(0.115+j*0.008,0.118+j*0.008,0.034),INK if j==0 else GLOVE,rot,0.58)
 		oval(grip,Vector3(0.116,0.119,0.152),GLOVE)
 		oval(grip+Vector3(s*0.035,0.007,0.032),Vector3(0.066,0.098,0.105),RUBBER)
+		for j in range(3):
+			var knuckle=grip+Vector3(s*0.048,0.033,0.043-0.026*j)
+			oval(knuckle,Vector3(0.039,0.028,0.024),GLOVE.lightened(0.06),Vector3(0,0,-25*s))
+			oval(knuckle+Vector3(0.004*s,0.008,0),Vector3(0.029,0.019,0.02),INK)
+		slab(cuff+Vector3(0,0.006,0.006),Vector3(0.12,0.121,0.009),GILT,rot,0.57)
+		slab(cuff+axis*0.122,Vector3(0.133,0.138,0.029),RUBBER,rot,0.57)
 		if s<0 and not pistol_grip:
 			for i in range(4):
 				oval(grip+Vector3(0.05,-0.015,0.043-0.03*i),Vector3(0.116,0.057,0.032),GLOVE)
-			oval(grip+Vector3(-0.024,0.041,0.006),Vector3(0.049,0.061,0.14),RUBBER,Vector3(-14,0,0))
+			oval(grip+Vector3(-0.024,0.041,0.029),Vector3(0.048,0.06,0.092),RUBBER,Vector3(-15,0,0))
+			oval(grip+Vector3(-0.02,0.053,-0.024),Vector3(0.046,0.05,0.073),GLOVE,Vector3(-7,-12,0))
+			for k in range(3):
+				slab(grip+Vector3(-0.029,0.061,0.022-0.009*k),Vector3(0.04,0.013,0.005),INK,Vector3(-13,0,0),0.52)
 		else:
 			for i in range(3):
 				oval(grip+Vector3(-0.021,0.035-i*0.03,-0.033),Vector3(0.106,0.034,0.061),GLOVE)
@@ -351,6 +361,8 @@ func inlays(index: int,mag: bool) -> void:
 		cylinder(Vector3(0,0.015,z),0.029,0.007,GILT)
 	var muzzle=-0.75 if index==A.SNIPER else (-0.66 if index==A.LMG else -0.565)
 	for d in [-0.045,0.046]: cylinder(Vector3(0,0.015,muzzle+d),0.032,0.008,BRASS)
+	cylinder(Vector3(0,0.015,muzzle-0.05),0.023,0.004,INK)
+	cylinder(Vector3(0,0.015,muzzle-0.052),0.016,0.004,Color("#05060a"))
 	match index:
 		A.RIFLE:
 			slab(Vector3(0,0.155,0.005),Vector3(0.074,0.004,0.033),GILT)
@@ -394,9 +406,21 @@ func knife_hands(sleeve: Color) -> void:
 	var wrist=Vector3(0.036,-0.055,0.063)
 	var rot=Basis.looking_at((wrist-elbow).normalized()).get_euler()*180/PI
 	oval((elbow+wrist)*0.5,Vector3(0.121,0.125,0.37),sleeve,rot)
-	slab(wrist,Vector3(0.102,0.1,0.058),RUBBER,rot,0.52)
+	slab(wrist,Vector3(0.102,0.1,0.085),RUBBER,rot,0.52)
+	for k in range(3):
+		slab(wrist.lerp(elbow,k*0.087),Vector3(0.116,0.114,0.02),GLOVE if k!=1 else INK,rot,0.58)
+	slab(wrist.lerp(elbow,0.093),Vector3(0.117,0.115,0.005),GILT,rot,0.58)
 	oval(Vector3(0.044,0.002,0.005),Vector3(0.088,0.119,0.14),GLOVE)
 	for j in range(4):
-		oval(Vector3(-0.012,-0.003,0.043-0.028*j),Vector3(0.052,0.094,0.035),RUBBER,Vector3(0,0,-13))
-		oval(Vector3(-0.035,-0.013,0.043-0.028*j),Vector3(0.013,0.04,0.028),GLOVE)
-	oval(Vector3(-0.018,0.044,-0.014),Vector3(0.051,0.04,0.106),GLOVE,Vector3(-12,14,0))
+		var finger=Vector3(-0.012,-0.003,0.043-0.028*j)
+		var scale=1.0-0.035*(3-j)
+		oval(finger+Vector3(-0.003,0.008,0),Vector3(0.05,0.081*scale,0.032),RUBBER,Vector3(0,0,-14))
+		oval(finger+Vector3(-0.002,-0.026*scale,0),Vector3(0.046,0.051*scale,0.032),GLOVE,Vector3(0,0,21))
+		slab(finger+Vector3(-0.027,-0.006,0),Vector3(0.009,0.036,0.023),INK,Vector3(0,0,-14),0.6)
+		for n in [-1,1]:
+			slab(finger+Vector3(-0.031+n*0.002,-0.006+n*0.008,0),Vector3(0.005,0.003,0.017),GLOVE.lightened(0.1),Vector3(0,0,-14))
+	oval(Vector3(0.007,0.046,0.025),Vector3(0.068,0.048,0.08),RUBBER,Vector3(-9,41,6))
+	oval(Vector3(-0.018,0.044,-0.009),Vector3(0.049,0.039,0.067),GLOVE,Vector3(-8,25,0))
+	oval(Vector3(-0.026,0.037,-0.047),Vector3(0.038,0.037,0.049),RUBBER,Vector3(-16,1,0))
+	for k in range(3):
+		slab(Vector3(-0.025,0.054,-0.01+0.007*k),Vector3(0.032,0.009,0.003),INK,Vector3(-7,19,-28),0.5)
