@@ -42,6 +42,8 @@ var reload_time := 0.0
 var respawn_time := 0.0
 var aim_yaw := 0.0
 var input_move := Vector2.ZERO
+var fire_pending:=false
+var jump_pending:=false
 var fire_held := false
 var jump_held := false
 var input_age := 0.0
@@ -106,6 +108,8 @@ func restock() -> void:
 	duck=0
 	set_crouch(false)
 	input_move=Vector2.ZERO
+	fire_pending=false
+	jump_pending=false
 	fire_held=false
 	jump_held=false
 	input_age=1.0
@@ -131,6 +135,8 @@ func down(water:=false) -> void:
 	health=0
 	collision_layer=0
 	respawn_time=3.0
+	fire_pending=false
+	jump_pending=false
 	fire_held=false
 	jump_held=false
 	reload_time=0
@@ -212,7 +218,7 @@ func identify(value: String) -> void:
 	if local_view or peer_id<0: return
 	if not title:
 		title=Label3D.new()
-		title.pixel_size=0.00115
+		title.pixel_size=0.00165
 		title.font_size=20
 		title.outline_size=5
 		title.no_depth_test=false
@@ -297,6 +303,7 @@ func move_body(drive: Vector2,dt: float) -> void:
 	velocity.x=direction.x*speed
 	velocity.z=direction.z*speed
 	velocity.y-=16.0*dt
-	if jump_held and not crouched and input_age<0.22 and is_on_floor():
+	if (jump_held or jump_pending) and not crouched and input_age<0.22 and is_on_floor():
 		velocity.y=5.5
+	jump_pending=false
 	move_and_slide()

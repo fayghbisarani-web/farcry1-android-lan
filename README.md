@@ -1,6 +1,15 @@
-# Verdant Frontier — Android LAN FPS (v0.6.0)
+# Verdant Frontier — Android LAN FPS (v0.7.0)
 
 An independent, original jungle arena. Repository name retained from the owner's initial setup. No Far Cry source, characters, art, maps, music, or other proprietary content are included.
+
+## Outposts
+Install 0.7.0 on every device. Network protocol 7 requires matching peers.
+
+- In «تغییر کاراکتر» enter a display name of up to 16 characters, pick an outfit and hat, and choose their colors independently. Save with «ذخیره و بازگشت». Names and armbands mark players in a match.
+- Tap the jumping figure to jump. Hold it for 0.32 seconds to crouch or stand. Crouching lowers the camera and hitbox and slows movement. Walk up the yellow-railed stairs to use either tower on each map.
+- Green Refuge has jungle ruins and stone arches. Tidal Watch has container lanes, loading cranes and two piers.
+- When shot down, a character falls, stays grounded for one second, then fades. The victim's view drops until respawn. The host chooses among six return positions, excludes the previous choice and favors sites away from nearby opponents and their sightlines.
+- Guests immediately simulate their own movement, then reconcile with host updates. Each snapshot uses 44 bytes per player before network overhead. Remote movement extrapolates for up to 55 ms. Combat and scores remain host-controlled.
 
 ## Signal Run
 Choose «شروع بازی» and «مأموریت انفرادی» for the offline mission on Relay Cay. Tap the sight to tag visible guards for 8 seconds, scout the upper deck to the west or the beach to the east, then stay within 2.8 m of the radio for 1.4 seconds. Follow the new marker to the orange flags and hold there to finish. Kills are optional. Breaking line of sight allows health recovery. This mission is solo only. The new island also works as a competitive LAN map.
@@ -9,7 +18,7 @@ Choose «شروع بازی» and «مأموریت انفرادی» for the offli
 1. Install Godot 4.8 (standard edition).
 2. Open `project.godot` and press F5.
 3. Use «تغییر کاراکتر» to try and save an outfit. Drag the 3D preview to turn it. Choose «شروع بازی» for the mission or a training map, or «مولتی‌پلیر» for **Host** and **Client**.
-4. Mouse to look, WASD to move, left mouse to shoot, right mouse to zoom, Space to jump, R to reload, Q to cycle weapons, Escape to return. Use `-- --touch` after launching from the command line to show touch HUD for testing.
+4. Mouse to look, WASD to move, left mouse to shoot, right mouse to zoom, Space to jump, C to crouch or stand, R to reload, Q to cycle weapons, Escape to return. Use `-- --touch` after launching from the command line to show touch HUD for testing.
 
 ## Field Armory
 Target practice unlocks all four weapons immediately. Signal Run and LAN matches start with the rifle (24) and pistol (12). Walk within 1.67 m of a blue sniper (6) or amber LMG (60) case to equip it. Each map has six supply points. Every player has their own pickups and keeps unlocked weapons on respawn. Switching cancels an unfinished reload and preserves rounds in the other magazines.
@@ -43,6 +52,7 @@ godot --headless --path . --script tests/smoke.gd -- offline
 godot --headless --path . --fixed-fps 60 --script tests/operation.gd
 godot --headless --path . --fixed-fps 60 --script tests/gear.gd
 godot --headless --path . --fixed-fps 60 --script tests/front.gd
+godot --headless --path . --fixed-fps 60 --script tests/field.gd
 bash tests/run_discovery.sh
 MODE=0 MAP=green_refuge PORT=27901 bash tests/run_lan.sh
 MODE=1 MAP=tidal_watch PORT=27902 bash tests/run_lan.sh
@@ -58,7 +68,7 @@ The discovery test uses two processes on a single machine. For offline sandboxes
 - The four material tiles come from an original generated texture atlas. The bundled Noto Sans Arabic Bold typeface is distributed under the SIL OFL in `interface/OFL.txt`.
 
 ## Map updates
-The map catalog is in `scripts/catalog.gd`; data is in `maps/*.json`. To add a map, provide unique ID/name, description, seed, extent, trees, biome and exactly eight spawn points, add its ID to the catalog, and build a new package. Preserve existing map IDs. Increase the protocol for network-incompatible changes and package version/code for APK updates; every device must use the same compatible build. No remote download of maps is implemented.
+The map catalog is in `scripts/catalog.gd`; data is in `maps/*.json`. To add a map, provide unique ID/name, description, seed, extent, trees, biome and exactly eight spawn points, add its ID to the catalog, set six return sites in `scripts/respawns.gd`, define supply locations in `scripts/armory.gd`, implement the level layout and build a new package. Preserve existing map IDs. Increase the protocol for network-incompatible changes and package version/code for APK updates; every device must use the same compatible build. No remote download of maps is implemented.
 
 ## Scope and next milestones
 - Three original procedural low-poly environments with outposts, tree canopies, palm foliage, containers and coastal scenery.

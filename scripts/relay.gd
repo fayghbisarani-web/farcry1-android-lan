@@ -95,16 +95,16 @@ func tower(p: Vector3) -> void:
 	# Platform, low firing rests and an open stairwell on the positive Z side.
 	block(p+Vector3.UP*5.91,Vector3(3.54,0.18,3.54),timber,true)
 	block(p+Vector3.UP*8.34,Vector3(4.05,0.2,4.0),teal,true)
-	block(p+Vector3(0,6.415,-1.62),Vector3(3.35,0.83,0.136),timber,true)
-	block(p+Vector3(0,6.84,-1.62),Vector3(3.44,0.068,0.2),steel)
+	block(p+Vector3(0,6.29,-1.62),Vector3(3.35,0.58,0.136),timber,true)
+	block(p+Vector3(0,6.605,-1.62),Vector3(3.44,0.068,0.2),steel)
 	for s in [-1,1]:
 		for t in [-1,1]:
 			block(p+Vector3(s*1.58,4.12,t*1.58),Vector3(0.188,8.24,0.188),timber,true)
 			block(p+Vector3(s*1.58,3.0,0),Vector3(0.146,4.34,0.125),steel,false,Vector3(0.785*t,0,0))
 			block(p+Vector3(s*1.58,1.05,t*1.58),Vector3(0.2,0.34,0.2),gold)
-		block(p+Vector3(s*1.62,6.415,0),Vector3(0.136,0.83,3.35),timber,true)
-		block(p+Vector3(s*1.62,6.84,0),Vector3(0.2,0.068,3.44),steel)
-		block(p+Vector3(s*1.42,6.415,1.62),Vector3(0.65,0.83,0.14),timber,true)
+		block(p+Vector3(s*1.62,6.29,0),Vector3(0.136,0.58,3.35),timber,true)
+		block(p+Vector3(s*1.62,6.605,0),Vector3(0.2,0.068,3.44),steel)
+		block(p+Vector3(s*1.42,6.29,1.62),Vector3(0.65,0.58,0.14),timber,true)
 		block(p+Vector3(0,8.19,s*1.76),Vector3(3.75,0.12,0.15),steel)
 	# Use a continuous collision surface beneath the individual treads.
 	var angle=atan(6.015/10.4)

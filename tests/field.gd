@@ -68,6 +68,10 @@ func run():
 			check(me.crouched and game.camera.position.y-me.position.y<1.1 and me.capsule.shape.height<1.3,"low scoped camera")
 			var peek=game.camera.position
 			check(world.intersect_ray(PhysicsRayQueryParameters3D.create(peek,peek+Vector3.FORWARD*2.35,1)).is_empty(),"sight over firing rest")
+			# From the central deck a crouching player must also be able to shoot down.
+			var center=tower+Vector3.UP*(6.0+me.eye_height)
+			for dir in [Vector3.FORWARD,Vector3.LEFT,Vector3.RIGHT]:
+				check(world.intersect_ray(PhysicsRayQueryParameters3D.create(center,center+dir*2.35-Vector3.UP*0.48,1)).is_empty(),"down-angle sight "+map)
 			jump_button(true)
 			await frames(26)
 			jump_button(false)
@@ -79,6 +83,12 @@ func run():
 			game.touch.move=Vector2.ZERO
 			await frames(9)
 			check(me.position.y<0.24 and me.position.z-tower.z>12.0,"descend safely "+map)
+		# A press and a release arrive together before the next host step.
+		var rounds=me.ammo
+		game.apply_input(1,Vector2.ZERO,0,0,true,true)
+		game.apply_input(1,Vector2.ZERO,0,0,false,false)
+		await frames(4)
+		check(me.ammo==rounds-1 and me.position.y>0.1,"coalesced taps")
 		var seen={}
 		for j in range(75):
 			var prior=me.previous_spawn

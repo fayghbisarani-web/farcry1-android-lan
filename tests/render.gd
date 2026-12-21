@@ -74,7 +74,9 @@ func run() -> void:
 	game.touch.reset()
 	game.operation.hurt(game.operation.guards[0].body,100)
 	game.operation.guards[0].body.elapsed_death=0.68
-	game.pitch=-0.33
+	game.players[1].position=Vector3(2.4,0.05,10.36)
+	game.yaw=1.416
+	game.pitch=-0.44
 	await capture("fallen")
 	game.start_training("relay_cay")
 	game.players[1].position=Vector3(18,0.06,17.2)
@@ -84,8 +86,8 @@ func run() -> void:
 	game.players[1].equip(3)
 	game.touch.crouched=true
 	game.players[1].duck=1.0
-	game.pitch=-0.17
-	game.yaw=0.87
+	game.pitch=-0.165
+	game.yaw=1.19
 	for i in range(2): await physics_frame
 	game.gun.draw_time=0
 	await capture("perch")
@@ -93,8 +95,9 @@ func run() -> void:
 	for map in ["green_refuge","tidal_watch"]:
 		game.start_host(0,29176,map)
 		await capture(map)
-		game.players[1].position=Vector3(0,0.06,3.8) if map=="green_refuge" else Vector3(3.2,0.06,16)
-		game.yaw=0.0 if map=="green_refuge" else PI
+		game.players[1].position=Vector3(0,0.06,3.8) if map=="green_refuge" else Vector3(0,0.06,9.3)
+		game.yaw=0.0 if map=="green_refuge" else PI-0.44
+		game.pitch=0.10 if map=="tidal_watch" else 0.045
 		await capture(map+"_landmark")
 		game.end_session("")
 	game.end_session("test")

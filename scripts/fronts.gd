@@ -38,7 +38,13 @@ func ruins() -> void:
 				var width=1.69-j*0.08
 				block(p+Vector3(0,0.45+j*0.9,0),Vector3(width,0.89,width),granite,true)
 				block(p+Vector3(0,0.858+j*0.9,0),Vector3(width+0.12,0.088,width+0.12),deep)
-			block(p+Vector3(0,4.51,0.8),Vector3(0.69,0.69,0.12),gold,false,Vector3(0,0,0.77))
+			for facing in [-1,1]:
+				block(p+Vector3(0,3.65,0.87*facing),Vector3(1.0,3.7,0.08),clay)
+				for edge in [-1,1]:
+					block(p+Vector3(0.43*edge,3.65,0.92*facing),Vector3(0.042,3.71,0.05),gold)
+					block(p+Vector3(0.187*edge,2.72,0.93*facing),Vector3(0.12,0.58,0.05),gold,false,Vector3(0,0,-0.76*edge))
+				block(p+Vector3(0,4.13,0.95*facing),Vector3(0.61,0.61,0.12),gold,false,Vector3(0,0,0.77))
+				block(p+Vector3(0,4.13,1.02*facing),Vector3(0.39,0.39,0.05),clay,false,Vector3(0,0,0.77))
 			fan(p+Vector3.UP*5.8,1.6,9,true)
 		for t in [-1,1]:
 			var plaza=Vector3(11*s,0,10*t)
@@ -121,11 +127,27 @@ func port() -> void:
 		block(p+Vector3(-9*s,5.7,0),Vector3(0.34,0.53,0.39),orange)
 		for j in range(9): palm(Vector3(s*(6+j*4.3),0,40+rng.randf_range(-4,4)),rng.randf_range(4.3,8.2))
 	# Offshore beacon and distant fishing boats.
+	var pier=CylinderMesh.new()
+	pier.radial_segments=16
+	pier.height=1.0
+	pier.top_radius=0.94
+	pier.bottom_radius=1.0
+	place(boulder,basalt,Vector3(3,-0.36,66),Vector3(12.4,2.15,10.6))
 	for j in range(8):
-		var w=11.2-j*0.55
-		place(trunk,ivory if j%2 else orange,Vector3(3,1.03+2.2*j,66),Vector3(w,2.28,w))
-	block(Vector3(3,17.9,66),Vector3(3.2,0.3,3.2),steel)
-	place(boulder,gold,Vector3(3,18.75,66),Vector3(1.6,1.35,1.6))
+		var w=2.83*pow(0.94,j)
+		place(pier,ivory if j%2 else orange,Vector3(3,1.03+2.2*j,66),Vector3(w,2.22,w))
+		if j>0: block(Vector3(3,1.03+2.2*j,66-w),Vector3(0.52,0.97,0.17),steel)
+	place(pier,steel,Vector3(3,17.75,66),Vector3(2.94,0.5,2.94))
+	place(pier,gold,Vector3(3,19.05,66),Vector3(1.43,2.22,1.43))
+	for k in range(10):
+		var angle=k*TAU/10
+		var radial=Vector3(sin(angle),0,cos(angle))
+		block(Vector3(3,19.05,66)+radial*1.41,Vector3(0.14,2.25,0.14),steel)
+		block(Vector3(3,18.52,66)+radial*2.65,Vector3(0.088,1.03,0.088),steel)
+	place(pier,steel,Vector3(3,19,66),Vector3(2.78,0.15,2.78))
+	place(pier,orange,Vector3(3,20.33,66),Vector3(1.86,0.39,1.86))
+	place(boulder,clay,Vector3(3,20.59,66),Vector3(3.4,1.93,3.4))
+	block(Vector3(3,22,66),Vector3(0.14,2.58,0.14),steel)
 	for x in [-18,17,37]:
 		var boat=Vector3(x,0.1,61+sin(x)*7)
 		block(boat,Vector3(7.7,1.09,2.8),clay)

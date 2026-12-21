@@ -344,7 +344,7 @@ func enter_game() -> void:
 		host_label.text=host_caption() if hosting else "CLIENT   •   "+str(arena.map_data.name).to_upper()+"   •   "+MODES[mode]
 		refresh_lan=3.0
 	if training and operation==null:
-		host_label.text+="   •   "+("Tap the two arrows to switch weapons." if touch.touch_enabled else "Press Q to switch weapons.")
+		host_label.text+="   •   "+("Tap to jump  /  Hold to crouch or stand" if touch.touch_enabled else "Space to jump  /  C to crouch or stand")
 
 func request_exit() -> void:
 	if leaving: return
@@ -526,6 +526,9 @@ func apply_input(id: int, movement: Vector2, new_yaw: float, new_pitch: float, f
 	p.input_move=movement.limit_length()
 	p.aim_yaw=wrapf(new_yaw,-PI,PI)
 	p.pitch=clampf(new_pitch,-1.45,1.45)
+	# Multiple inputs can arrive in one poll. Preserve short taps until simulation.
+	p.fire_pending=p.fire_pending or fire
+	p.jump_pending=p.jump_pending or jump
 	p.fire_held=fire
 	p.jump_held=jump
 	p.input_age=0.0
@@ -670,8 +673,9 @@ func _physics_process(delta: float) -> void:
 				continue
 			if supplies!=null: p.collect(supplies.caches)
 			p.animate_stride(delta)
-			if p.fire_held and p.input_age<0.24 and p.cooldown<=0 and p.switch_time<=0 and p.reload_time<=0 and p.ammo>0:
+			if (p.fire_held or p.fire_pending) and p.input_age<0.24 and p.cooldown<=0 and p.switch_time<=0 and p.reload_time<=0 and p.ammo>0:
 				shoot(p)
+			p.fire_pending=false
 		tick+=delta
 		if tick>=0.033 and not training and players.size()>1:
 			tick=0
