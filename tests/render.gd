@@ -24,6 +24,10 @@ func run() -> void:
 		game.menu.show_page(screen)
 		await capture(screen)
 	game.menu.choose(2)
+	game.menu.handle.text="لایق ۸۸۸۸"
+	game.menu.pick("hat",3)
+	game.menu.pick("cloth",3)
+	game.menu.pick("tint",4)
 	await capture("hood")
 	game.menu.show_page("home")
 	if not root.get_visible_rect().encloses(game.menu_panel.get_global_rect()):
@@ -67,5 +71,31 @@ func run() -> void:
 	game.pitch=-0.16
 	game.touch.scoped=true
 	await capture("guard")
+	game.touch.reset()
+	game.operation.hurt(game.operation.guards[0].body,100)
+	game.operation.guards[0].body.elapsed_death=0.68
+	game.pitch=-0.33
+	await capture("fallen")
+	game.start_training("relay_cay")
+	game.players[1].position=Vector3(18,0.06,17.2)
+	game.pitch=0.28
+	await capture("stairs")
+	game.players[1].position=Vector3(18,6.03,2)
+	game.players[1].equip(3)
+	game.touch.crouched=true
+	game.players[1].duck=1.0
+	game.pitch=-0.17
+	game.yaw=0.87
+	for i in range(2): await physics_frame
+	game.gun.draw_time=0
+	await capture("perch")
+	game.end_session("")
+	for map in ["green_refuge","tidal_watch"]:
+		game.start_host(0,29176,map)
+		await capture(map)
+		game.players[1].position=Vector3(0,0.06,3.8) if map=="green_refuge" else Vector3(3.2,0.06,16)
+		game.yaw=0.0 if map=="green_refuge" else PI
+		await capture(map+"_landmark")
+		game.end_session("")
 	game.end_session("test")
 	quit(1 if failed else 0)

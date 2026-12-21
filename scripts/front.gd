@@ -17,6 +17,13 @@ var deck=Control.new()
 var content=Control.new()
 var page="home"
 var selected:=0
+var cloth_id:=0
+var hat_id:=0
+var tint_id:=0
+var handle: LineEdit
+var mixed: FontVariation
+var style_code: int:
+	get: return P.pack(cloth_id,hat_id,tint_id)
 var map_index:=0
 var mode_index:=0
 var buttons={}
@@ -97,6 +104,9 @@ func key(parent: Control,id: String,txt: String,x: int,y: int,w: int,h: int,acti
 
 func mount(owner_game) -> void:
 	game=owner_game
+	mixed=FontVariation.new()
+	mixed.base_font=FONT
+	mixed.fallbacks=[ThemeDB.fallback_font]
 	layout_direction=Control.LAYOUT_DIRECTION_LTR
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var fill=TextureRect.new()
@@ -242,39 +252,94 @@ func show_page(target: String) -> void:
 			game.search_host()
 		"character":
 			selected=game.outfit
-			plate(content,Rect2(0,0,874,864),Color(0.018,0.027,0.04,0.83))
-			heading("تغییر کاراکتر","03    /    CHARACTER")
-			for i in range(P.NAMES.size()):
-				key(content,"outfit"+str(i),P.NAMES[i],925,242+96*i,557,81,choose.bind(i))
-			key(content,"save","تأیید و بازگشت",925,654,557,98,save_choice,true)
+			cloth_id=game.colors&7
+			hat_id=(game.colors>>3)&3
+			tint_id=game.colors>>5
+			plate(content,Rect2(0,0,874,864),Color(0.018,0.027,0.04,0.86))
+			heading("تغییر کاراکتر","PLAYER    /    0.7")
+			text_line(content,"نام بازیکن",1300,224,182,79,23,AMBER)
+			handle=LineEdit.new()
+			handle.name="PlayerName"
+			handle.max_length=16
+			handle.add_theme_font_override("font",mixed)
+			handle.add_theme_font_size_override("font_size",26)
+			handle.text=game.nickname
+			handle.alignment=HORIZONTAL_ALIGNMENT_CENTER
+			handle.text_direction=Control.TEXT_DIRECTION_AUTO
+			handle.add_theme_stylebox_override("normal",style(Color("#181d20"),Color("#806d43")))
+			handle.add_theme_stylebox_override("focus",style(Color("#151c1c"),AMBER))
+			handle.select_all_on_focus=true
+			at(content,handle,925,224,369,75)
+			handle.mouse_filter=Control.MOUSE_FILTER_STOP
+			handle.text_submitted.connect(func(_value): handle.release_focus())
+			for i in range(4):
+				key(content,"outfit"+str(i),P.NAMES[i],925+141*i,323,132,68,choose.bind(i),false,false,23)
+				key(content,"hat"+str(i),P.HATS[i],925+141*i,505,132,67,pick.bind("hat",i),false,false,22)
+			for row in range(2):
+				var y=412+row*185
+				var kind="cloth" if row==0 else "tint"
+				text_line(content,"رنگ لباس" if row==0 else "رنگ کلاه",1351,y,131,63,22,AMBER)
+				for i in range(P.DYES.size()):
+					key(content,kind+str(i),"",925+61*i,y,54,60,pick.bind(kind,i))
+			key(content,"save","ذخیره و بازگشت",925,691,557,87,save_choice,true)
 			text_line(content,"برای چرخاندن کاراکتر روی آن بکش.",70,769,560,60,21)
-			choose(selected)
+			refresh_model()
 
 func save_choice() -> void:
-	if P.save(selected,profile_path)!=OK:
-		status.text="ذخیره انجام نشد. فضای گوشی را بررسی کن."
+	var nickname=P.clean(handle.text)
+	if P.save(selected,profile_path,nickname,style_code)!=OK:
+		status.text="ذخیره انجام نشد."
 		return
 	game.outfit=selected
+	game.nickname=nickname
+	game.colors=style_code
 	update_badge()
 	show_page("home")
 
 func update_badge() -> void:
 	for c in badge.get_children(): c.queue_free()
-	if game.outfit==0: return
-	plate(badge,Rect2(173,773,129,32),Color("#24211e"))
-	text_line(badge,P.NAMES[game.outfit],170,756,106,65,23,AMBER).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	if game.outfit==0 and game.colors==0 and game.nickname==P.DEFAULT_NAME: return
+	plate(badge,Rect2(178,737,192,68),Color("#211f1c"))
+	var who=text_line(badge,game.nickname,183,728,184,55,22,WHITE)
+	who.add_theme_font_override("font",mixed)
+	who.text_direction=Control.TEXT_DIRECTION_AUTO
+	who.clip_text=true
+	who.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	who.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	text_line(badge,P.NAMES[game.outfit],182,764,116,43,20,AMBER).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	plate(badge,Rect2(43,736,96,72),INK)
 	show_model(badge,game.outfit,true)
 
+func pick(section: String,i: int) -> void:
+	match section:
+		"cloth": cloth_id=i
+		"hat": hat_id=i
+		"tint": tint_id=i
+	refresh_model()
+
 func choose(i: int) -> void:
 	selected=i
-	for j in range(P.NAMES.size()):
-		var btn=buttons["outfit"+str(j)]
-		btn.add_theme_stylebox_override("normal",style(Color("#453820") if i==j else Color("#202526"),AMBER if i==j else Color("#645635"),3 if i==j else 1))
-		btn.add_theme_color_override("font_color",AMBER if i==j else WHITE)
-	status.text=P.KIT[i]
+	hat_id=i
+	refresh_model()
+
+func refresh_model() -> void:
+	for kind in ["outfit","hat","cloth","tint"]:
+		var active={"outfit":selected,"hat":hat_id,"cloth":cloth_id,"tint":tint_id}[kind]
+		var swatch=kind in ["cloth","tint"]
+		for i in range(P.DYES.size() if swatch else 4):
+			var btn=buttons[kind+str(i)]
+			var bg=P.DYES[i] if swatch else (Color("#453820") if i==active else Color("#202526"))
+			var border=AMBER if i==active else Color("#685c45")
+			var frame=style(bg,border,4 if i==active else 1)
+			if swatch:
+				frame.set_corner_radius_all(7)
+				btn.text="•" if i==active else ("↺" if i==0 else "")
+				btn.add_theme_font_override("font",ThemeDB.fallback_font)
+			for state in ["normal","hover","pressed"]: btn.add_theme_stylebox_override(state,frame)
+			for k in ["font_color","font_hover_color","font_pressed_color"]:
+				btn.add_theme_color_override(k,(INK if i==0 else WHITE) if swatch else (AMBER if i==active else WHITE))
 	if is_instance_valid(preview): preview.queue_free()
-	show_model(content,i,false)
+	show_model(content,selected,false)
 
 func show_model(parent: Control,id: int,portrait: bool) -> void:
 	var wrap=SubViewportContainer.new()
@@ -298,12 +363,12 @@ func show_model(parent: Control,id: int,portrait: bool) -> void:
 	for k in range(2):
 		var light=DirectionalLight3D.new()
 		light.rotation_degrees=Vector3(-35,-38,0) if k==0 else Vector3(-18,145,0)
-		light.light_energy=1.4 if k==0 else 2.2
+		light.light_energy=1.08 if k==0 else 1.65
 		light.light_color=Color("#fff1d2") if k==0 else AMBER
 		world.add_child(light)
-	var avatar=V.character(0,id)
+	var avatar=V.character(0,id,game.colors if portrait else style_code)
 	world.add_child(avatar)
-	avatar.rotation.y=PI+0.28 if portrait else PI-0.64
+	avatar.rotation.y=PI+0.28 if portrait else PI-0.47
 	if not portrait:
 		var rifle=MODEL.world_weapon(0)
 		avatar.get_node("Upper").add_child(rifle)

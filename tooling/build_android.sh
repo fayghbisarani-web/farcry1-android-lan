@@ -57,6 +57,7 @@ SETTINGS
 "$GODOT" --headless --path . --fixed-fps 60 --script tests/operation.gd
 "$GODOT" --headless --path . --fixed-fps 60 --script tests/gear.gd
 "$GODOT" --headless --path . --fixed-fps 60 --script tests/front.gd
+"$GODOT" --headless --path . --fixed-fps 60 --script tests/field.gd
 GODOT="$GODOT" bash tests/run_discovery.sh
 GODOT="$GODOT" PORT=27901 MODE=0 MAP=green_refuge bash tests/run_lan.sh
 GODOT="$GODOT" PORT=27902 MODE=1 MAP=tidal_watch bash tests/run_lan.sh

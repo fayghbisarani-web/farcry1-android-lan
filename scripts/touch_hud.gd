@@ -23,6 +23,10 @@ var firing := false
 var jumping := false
 var fire_tap := false
 var jump_tap := false
+var crouched:=false
+var jump_duration:=0.0
+var hold_done:=false
+var dead:=false
 var reloading := false
 var look_delta := Vector2.ZERO
 var move_id := -1
@@ -64,6 +68,10 @@ func reset() -> void:
 	jumping=false
 	fire_tap=false
 	jump_tap=false
+	crouched=false
+	jump_duration=0.0
+	hold_done=false
+	dead=false
 	reloading=false
 	queue_redraw()
 
@@ -71,7 +79,7 @@ func button_positions() -> Array[Vector2]:
 	return [size-Vector2(108,192),size-Vector2(209,80),size-Vector2(94,71),size-Vector2(233,211),size-Vector2(326,91)]
 
 func _input(event: InputEvent) -> void:
-	if not touch_enabled or not is_visible_in_tree():
+	if not touch_enabled or dead or not is_visible_in_tree():
 		return
 	if event is InputEventScreenTouch:
 		var id = event.index
@@ -85,7 +93,8 @@ func _input(event: InputEvent) -> void:
 			elif p.distance_to(buttons[1])<45 and jump_id==-1:
 				jump_id=id
 				jumping=true
-				jump_tap=true
+				jump_duration=0
+				hold_done=false
 			elif p.distance_to(buttons[2])<42 and reload_id==-1:
 				reload_id=id
 				reloading=true
@@ -109,6 +118,9 @@ func _input(event: InputEvent) -> void:
 				fire_id=-1
 				firing=false
 			if id==jump_id:
+				if not hold_done:
+					jump_tap=true
+					crouched=false
 				jump_id=-1
 				jumping=false
 			if id==reload_id:
@@ -133,7 +145,13 @@ func take_fire() -> bool:
 	return result
 
 func take_jump() -> bool:
-	var result=jumping or jump_tap
+	if jump_id!=-1 and not hold_done:
+		jump_duration+=get_physics_process_delta_time()
+		if jump_duration>=0.32:
+			hold_done=true
+			crouched=not crouched
+			notify_player("CROUCH" if crouched else "STAND")
+	var result=(jumping and jump_id==-1) or jump_tap
 	jump_tap=false
 	return result
 
@@ -182,6 +200,10 @@ func _draw() -> void:
 		caption(center,"DROWNED",38,Color("#8cd9e9"))
 		caption(center+Vector2(0,53),"Respawning…",22,Color.WHITE)
 		return
+	if dead:
+		draw_rect(Rect2(Vector2.ZERO,size),Color(0.13,0.015,0.01,0.25))
+		caption(Vector2(center.x,size.y*0.73),"RESPAWNING…",26,Color("#fff5db"))
+		return
 	var amber=Color("#ffcc60")
 	var dark=Color(0.018,0.065,0.08,0.81)
 	draw_rect(Rect2(36,12,536,58),Color(0.01,0.047,0.055,0.57))
@@ -224,7 +246,7 @@ func _draw() -> void:
 	draw_arc(base,76,0,TAU,52,Color(1,1,1,0.48),2,true)
 	draw_circle(base+move*58,29,Color(0.8,0.95,0.85,0.6))
 	var radii=[55.0,45.0,42.0,44.0,46.0]
-	var active=[firing,jumping,reloading or reload_fraction>=0,scoped,swap_flash>0]
+	var active=[firing,jumping or crouched,reloading or reload_fraction>=0,scoped,swap_flash>0]
 	var buttons=button_positions()
 	for i in range(buttons.size()):
 		var p=buttons[i]
@@ -233,6 +255,8 @@ func _draw() -> void:
 		draw_circle(p,radii[i],amber if active[i] else dark)
 		draw_arc(p,radii[i],0,TAU,64,ink,2.4,true)
 		icon(i,p,dark if active[i] else ink)
+		if i==1 and jump_id!=-1 and not hold_done:
+			draw_arc(p,50,-PI/2,-PI/2+TAU*jump_duration/0.32,32,amber,5,true)
 		if i==2 and reload_fraction>=0:
 			draw_arc(p,48,-PI/2,-PI/2+TAU*reload_fraction,48,amber,5,true)
 
@@ -271,6 +295,12 @@ func icon(id: int,p: Vector2,c: Color) -> void:
 			for s in [-1,0,1]:
 				draw_line(p-axis*21+n*s*7,p-axis*(35-abs(s)*8)+n*s*7,c,3,true)
 		1: # leaping silhouette
+			if crouched:
+				draw_circle(p+Vector2(7,-14),6,c)
+				stroke(p,[Vector2(3,-7),Vector2(-10,6),Vector2(8,5),Vector2(11,18),Vector2(19,18)],c,5.8)
+				stroke(p,[Vector2(1,-5),Vector2(9,0),Vector2(20,-3)],c,4.2)
+				stroke(p,[Vector2(-10,6),Vector2(-1,17),Vector2(-19,17)],c,5.6)
+				return
 			draw_circle(p+Vector2(4,-17),5.6,c)
 			stroke(p,[Vector2(-19,-6),Vector2(-8,-3),Vector2(2,-8),Vector2(13,-11),Vector2(19,-22)],c,4.4)
 			draw_line(p+Vector2(2,-8),p+Vector2(-4,7),c,7,true)

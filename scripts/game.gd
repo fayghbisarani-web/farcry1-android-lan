@@ -1,5 +1,5 @@
 extends Node
-## Verdant Frontier v0.6. Offline operation and host-authoritative LAN.
+## Verdant Frontier v0.7. Offline operation and host-authoritative LAN.
 const Operation=preload("res://scripts/operation.gd")
 const Sounds=preload("res://scripts/sounds.gd")
 const Arena = preload("res://scripts/arena.gd")
@@ -11,12 +11,24 @@ const Arms=preload("res://scripts/armory.gd")
 const Viewmodel=preload("res://scripts/viewmodel.gd")
 const Supplies=preload("res://scripts/supplies.gd")
 const PORT = 27888
-const PROTOCOL = 6
+const PROTOCOL = 7
 const Front=preload("res://scripts/front.gd")
 const Profiles=preload("res://scripts/identities.gd")
 const Hotspot=preload("res://scripts/hotspot.gd")
 var lookup=Hotspot.new()
+const Wire=preload("res://scripts/wire.gd")
+const Spawns=preload("res://scripts/respawns.gd")
 var outfit:=Profiles.read()
+var details=Profiles.read_details(outfit)
+var nickname: String=details[0]
+var colors: int=details[1]
+var handles={}
+var sequence:=0
+var previous_drive:=Vector2.ZERO
+var previous_crouch:=false
+var previous_fire:=false
+var down_pitch:=0.0
+var down_yaw:=0.0
 var kick:=Vector2.ZERO
 var kick_index:=0
 var was_drowned:=false
@@ -64,7 +76,6 @@ var summary: Label
 var prior_hp:=100
 var loading:=false
 var leave_timeout:=0.0
-var action_latch:=[false,false]
 
 func _ready() -> void:
 	add_child(sfx)
@@ -320,6 +331,7 @@ func enter_game() -> void:
 		arena.add_child(supplies)
 		supplies.setup(arena.map_id)
 	gun.outfit=outfit
+	gun.colors=colors
 	gun.change(Arms.RIFLE,true)
 	gun.show()
 	if players.has(local_id()):
@@ -370,7 +382,11 @@ func end_session(message: String) -> void:
 	flash=0
 	prior_hp=100
 	loading=false
-	action_latch.fill(false)
+	handles.clear()
+	sequence=0
+	previous_drive=Vector2.ZERO
+	previous_crouch=false
+	previous_fire=false
 	tick=0
 	send_tick=0
 	waiting=false
@@ -405,12 +421,15 @@ func end_session(message: String) -> void:
 func local_id() -> int:
 	return 1 if hosting else multiplayer.get_unique_id()
 
-func add_player(id: int, slot: int, team: int, appearance: int=-1) -> void:
+func add_player(id: int, slot: int, team: int, appearance: int=-1, palette: int=-1) -> void:
 	if players.has(id): return
 	var p=Fighter.new()
 	p.name="P_"+str(id)
 	arena.add_child(p)
-	p.setup(id,team,id==local_id(),hosting,outfit if not Profiles.valid(appearance) else appearance)
+	p.setup(id,team,id==local_id(),hosting,outfit if not Profiles.valid(appearance) else appearance,colors if appearance<0 else palette)
+	if id==local_id(): handles[id]=nickname
+	p.identify(handles.get(id,"P"+str(slot+1)))
+	if slot<6 and arena.spawn_point(slot).distance_to(Spawns.SITES[arena.map_id][slot])<1.0: p.previous_spawn=slot
 	p.position=arena.spawn_point(slot)
 	p.aim_yaw=atan2(p.position.x,p.position.z)
 	p.rotation.y=p.aim_yaw
@@ -423,6 +442,7 @@ func remove_player(id: int) -> void:
 		players[id].queue_free()
 		players.erase(id)
 		slots.erase(id)
+		handles.erase(id)
 
 func next_slot() -> int:
 	# Fill opposing teams first, including after a disconnect.
@@ -448,21 +468,32 @@ func on_peer_disconnected(id: int) -> void:
 		remove_player(id)
 
 func on_connected() -> void:
-	hello.rpc_id(1,PROTOCOL | (outfit<<8))
+	hello.rpc_id(1,PROTOCOL | (outfit<<8) | (colors<<16),nickname)
 
 @rpc("any_peer","call_remote","reliable")
-func hello(version: int) -> void:
+func hello(version: int,display_name: String="") -> void:
 	if not hosting or training: return
 	var id=multiplayer.get_remote_sender_id()
-	var skin=version>>8
+	var skin=(version>>8)&255
+	var style=Profiles.look(skin,version>>16)
 	if (version & 255)!=PROTOCOL or not Profiles.valid(skin) or players.size()>=MAX_PLAYERS:
 		rejected.rpc_id(id,"نسخه‌ها یکسان نیستند یا ظرفیت مسابقه پر است.")
 		return
 	if players.has(id): return
 	var slot=next_slot()
 	var team=slot % [8,4,2][mode]
-	add_player(id,slot,team,skin)
+	handles[id]=Profiles.clean(display_name)
+	add_player(id,slot,team,skin,style)
 	welcome.rpc_id(id,mode,arena.map_id,Catalog.digest(arena.map_id))
+	for recipient in players:
+		if recipient!=1 and peer_ready(recipient): receive_profiles.rpc_id(recipient,handles)
+
+@rpc("authority","call_remote","reliable")
+func receive_profiles(names: Dictionary) -> void:
+	if hosting or not joined or names.size()>MAX_PLAYERS: return
+	for id in names:
+		handles[id]=Profiles.clean(str(names[id]))
+		if players.has(id): players[id].identify(handles[id])
 
 @rpc("authority","call_remote","reliable")
 func rejected(message: String) -> void:
@@ -480,14 +511,18 @@ func welcome(match_mode: int, id: String, map_hash: String) -> void:
 	enter_game()
 
 @rpc("any_peer","call_remote","unreliable_ordered")
-func receive_input(movement: Vector2, new_yaw: float, new_pitch: float, fire: bool, jump: bool) -> void:
-	if not hosting: return
+func receive_input(movement: Vector2, new_yaw: float, new_pitch: float, fire: bool, jump: bool, duck: bool, step: int) -> void:
+	if not hosting or step<1 or step>2147483647: return
 	if not movement.is_finite() or not is_finite(new_yaw) or not is_finite(new_pitch): return
-	apply_input(multiplayer.get_remote_sender_id(),movement,new_yaw,new_pitch,fire,jump)
+	apply_input(multiplayer.get_remote_sender_id(),movement,new_yaw,new_pitch,fire,jump,duck,step)
 
-func apply_input(id: int, movement: Vector2, new_yaw: float, new_pitch: float, fire: bool, jump: bool) -> void:
+func apply_input(id: int, movement: Vector2, new_yaw: float, new_pitch: float, fire: bool, jump: bool, duck:=false, step:=0) -> void:
 	if not players.has(id): return
 	var p=players[id]
+	if p.health<=0 or (id!=1 and step<=p.ack): return
+	p.ack=step
+	p.applied_ticks=0
+	p.set_crouch(duck and not jump)
 	p.input_move=movement.limit_length()
 	p.aim_yaw=wrapf(new_yaw,-PI,PI)
 	p.pitch=clampf(new_pitch,-1.45,1.45)
@@ -529,6 +564,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE: request_exit()
 			KEY_Q: gear_action(true)
 			KEY_R: gear_action(false)
+			KEY_C: touch.crouched=not touch.crouched
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -549,7 +585,9 @@ func read_input() -> Array:
 	kick=kick.lerp(Vector2.ZERO,1.0-exp(-get_physics_process_delta_time()*6.0))
 	if not touch.touch_enabled:
 		move+=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
-	return [move.limit_length(),yaw+kick.x,clampf(pitch+kick.y,-1.45,1.45),touch.take_fire() or (not touch.touch_enabled and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)),touch.take_jump() or Input.is_key_pressed(KEY_SPACE)]
+	var jump=touch.take_jump() or Input.is_key_pressed(KEY_SPACE)
+	if jump: touch.crouched=false
+	return [move.limit_length(),yaw+kick.x,clampf(pitch+kick.y,-1.45,1.45),touch.take_fire() or (not touch.touch_enabled and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)),jump,touch.crouched]
 
 func _physics_process(delta: float) -> void:
 	if hosting and not training and joined and players.size()==1:
@@ -588,20 +626,32 @@ func _physics_process(delta: float) -> void:
 	var input=read_input()
 	send_tick+=delta
 	if hosting:
-		apply_input(1,input[0],input[1],input[2],input[3],input[4])
+		apply_input(1,input[0],input[1],input[2],input[3],input[4],input[5])
 	else:
-		for i in range(2): action_latch[i]=action_latch[i] or input[3+i]
-		if send_tick>=0.033:
-			receive_input.rpc_id(1,input[0],input[1],input[2],action_latch[0],action_latch[1])
-			action_latch.fill(false)
+		sequence+=1
+		var me=players.get(local_id())
+		if me and me.health>0:
+			me.set_crouch(input[5])
+			me.predict(sequence,input[0],input[1],input[4],delta)
+		var changed=input[0].distance_squared_to(previous_drive)>0.09 or previous_fire!=input[3] or input[4] or input[5]!=previous_crouch
+		if send_tick>=0.033 or changed:
+			receive_input.rpc_id(1,input[0],input[1],input[2],input[3],input[4],input[5],sequence)
+			previous_drive=input[0]
+			previous_fire=input[3]
+			previous_crouch=input[5]
 			send_tick=0.0
 	if hosting:
 		for id in players.keys():
 			var p=players[id]
 			if p.health<=0:
+				p.collapse(delta,true)
 				p.respawn_time-=delta
 				if p.respawn_time<=0:
-					p.position=arena.spawn_point(slots[id])
+					p.position=Spawns.pick(self,p)
+					p.aim_yaw=atan2(p.position.x,p.position.z)
+					p.rotation.y=p.aim_yaw
+					p.pitch=0
+					p.ack=0
 					p.health=100
 					p.restock()
 					p.velocity=Vector3.ZERO
@@ -610,24 +660,20 @@ func _physics_process(delta: float) -> void:
 					if id==1:
 						yaw=atan2(p.position.x,p.position.z)
 						pitch=0
-						touch.scoped=false
+						kick=Vector2.ZERO
+						touch.reset()
 				continue
 			p.simulate(delta)
 			if arena.submerged(p.position):
-				p.health=0
 				p.deaths+=1
-				p.drowned=true
-				p.respawn_time=3.0
-				p.collision_layer=0
-				p.velocity=Vector3.ZERO
-				p.avatar.hide()
+				p.down(true)
 				continue
 			if supplies!=null: p.collect(supplies.caches)
 			p.animate_stride(delta)
-			if p.fire_held and p.input_age<0.65 and p.cooldown<=0 and p.switch_time<=0 and p.reload_time<=0 and p.ammo>0:
+			if p.fire_held and p.input_age<0.24 and p.cooldown<=0 and p.switch_time<=0 and p.reload_time<=0 and p.ammo>0:
 				shoot(p)
 		tick+=delta
-		if tick>=0.05 and not training:
+		if tick>=0.033 and not training and players.size()>1:
 			tick=0
 			var state=make_snapshot()
 			for recipient in players.keys():
@@ -635,8 +681,9 @@ func _physics_process(delta: float) -> void:
 					snapshot.rpc_id(recipient,state)
 	else:
 		for player in players.values():
-			player.interpolate_snapshot(delta)
-			player.animate_stride(delta)
+			if not player.local_view: player.interpolate_snapshot(delta)
+			if player.health<=0: player.collapse(delta,false)
+			else: player.animate_stride(delta)
 	var id=local_id()
 	if players.has(id):
 		var local=players[id]
@@ -653,15 +700,20 @@ func _physics_process(delta: float) -> void:
 			camera.fov=83
 		last_inventory=local.inventory
 		gun.step(local,aiming,input[0].length()>0.05,delta)
-		var desired_camera=local.position+Vector3.UP*1.6
-		if hosting or camera.position.distance_to(desired_camera)>8.0:
-			camera.position=desired_camera
+		if local.health<=0:
+			if not touch.dead:
+				touch.reset()
+				down_yaw=yaw
+				down_pitch=pitch
+			touch.dead=true
+			var drop=smoothstep(0.0,0.48,local.elapsed_death)
+			camera.position=local.position+Vector3.UP*lerpf(local.eye_height,0.19,drop)
+			camera.rotation=Vector3(lerpf(down_pitch,0.065,drop),down_yaw,drop*1.21)
 		else:
-			camera.position=camera.position.lerp(desired_camera,minf(delta*18.0,1.0))
-		camera.rotation=Vector3(clampf(pitch+kick.y,-1.45,1.45),yaw+kick.x,kick.x*0.55)
+			camera.position=local.position+local.adjustment+Vector3.UP*local.eye_height
+			camera.rotation=Vector3(clampf(pitch+kick.y,-1.45,1.45),yaw+kick.x,kick.x*0.55)
 		if local.drowned and not was_drowned:
 			sfx.play_cue("splash")
-			touch.reset()
 		was_drowned=local.drowned
 		touch.underwater=local.drowned
 		if operation!=null:
@@ -693,15 +745,14 @@ func damage_local(amount: int) -> void:
 	player.health=maxi(player.health-amount,0)
 	if player.health==0:
 		player.deaths+=1
-		player.respawn_time=3.0
-		player.collision_layer=0
+		player.down()
 
 func shoot(p: CharacterBody3D) -> void:
 	var confirmed=false
 	p.ammo-=1
 	p.cooldown=Arms.DELAY[p.weapon]
 	var damage=Arms.DAMAGE[p.weapon]
-	var eye=p.position+Vector3.UP*1.6
+	var eye=p.position+Vector3.UP*p.eye_height
 	var direction=Basis(Vector3.UP,p.aim_yaw)*Basis(Vector3.RIGHT,p.pitch)*Vector3.FORWARD
 	var query=PhysicsRayQueryParameters3D.create(eye,eye+direction*100,3,[p.get_rid()])
 	var hit=arena.get_world_3d().direct_space_state.intersect_ray(query)
@@ -720,22 +771,14 @@ func shoot(p: CharacterBody3D) -> void:
 			if victim.health==0:
 				p.score+=1
 				victim.deaths+=1
-				victim.respawn_time=3.0
-				victim.collision_layer=0
-				victim.avatar.hide()
+				victim.down()
 	if p.peer_id==1:
 		shot_feedback(confirmed,p.weapon)
 	elif not training and peer_ready(p.peer_id):
 		shot_feedback.rpc_id(p.peer_id,confirmed,p.weapon)
 	if not training:
+		p.reports+=1
 		if p.peer_id!=1: sfx.distant(eye,p.weapon)
-		for other in players:
-			if other!=1 and other!=p.peer_id and peer_ready(other):
-				hear_shot.rpc_id(other,eye,p.weapon)
-
-@rpc("authority","call_remote","unreliable")
-func hear_shot(pos: Vector3,weapon: int) -> void:
-	if joined and not hosting: sfx.distant(pos,weapon)
 
 @rpc("authority","call_remote","unreliable")
 func shot_feedback(confirmed: bool,kind: int) -> void:
@@ -759,36 +802,53 @@ func peer_ready(id: int) -> bool:
 	var peer=network.get_peer(id)
 	return peer!=null and peer.get_state()==ENetPacketPeer.STATE_CONNECTED and peer.get_channels()>0
 
-func make_snapshot() -> Array:
-	var state=[]
-	for id in players:
-		var p=players[id]
-		state.append([id,slots[id],p.team,p.position,p.rotation.y,p.health,p.ammo,p.score,p.deaths,maxf(0,p.reload_time),p.weapon,p.inventory,p.pitch,p.outfit,p.drowned])
-	return state
+func make_snapshot() -> PackedByteArray:
+	return Wire.encode(players,slots)
 
 @rpc("authority","call_remote","unreliable_ordered")
-func snapshot(state: Array) -> void:
-	if hosting or not joined: return
+func snapshot(state: PackedByteArray) -> void:
+	if hosting or not joined or state.size()%Wire.STRIDE!=0 or state.size()>MAX_PLAYERS*Wire.STRIDE: return
 	var seen=[]
-	for row in state:
-		var id=int(row[0])
+	var self_id=local_id()
+	for i in range(0,state.size(),Wire.STRIDE):
+		var id=state.decode_u32(i)
+		var hp=state[i+37]
+		var weapon=state[i+39]&3
+		var place=state[i+36]
+		var position=Vector3(state.decode_float(i+8),state.decode_float(i+12),state.decode_float(i+16))
+		var heading=state.decode_s16(i+20)*0.0001
+		var speed=Vector3(state.decode_s16(i+24),state.decode_s16(i+26),state.decode_s16(i+28))*0.01
+		var deaths=state.decode_u16(i+32)
+		var skin=state[i+40]
+		if not Profiles.valid(skin) or not position.is_finite(): return
 		seen.append(id)
-		add_player(id,int(row[1]),int(row[2]),int(row[13]))
+		add_player(id,place&7,place>>3,skin,state[i+41])
 		var p=players[id]
-		p.apply_snapshot(row[3],row[4])
-		if id==local_id() and p.health<=0 and int(row[5])>0:
-			yaw=atan2(row[3].x,row[3].z)
-			pitch=0
-			touch.scoped=false
-		p.health=row[5]
-		p.inventory=row[11]
-		if p.weapon!=int(row[10]): p.show_weapon(int(row[10]))
-		p.pitch=row[12]
-		p.drowned=row[14]
-		p.ammo=row[6]
-		p.score=row[7]
-		p.deaths=row[8]
-		p.reload_time=row[9]
-		p.avatar.visible=id!=local_id() and p.health>0
+		var respawn=hp>0 and (p.health<=0 or p.deaths!=deaths)
+		if respawn:
+			p.restock()
+			p.snapshot_ready=false
+			if id==self_id:
+				yaw=heading
+				pitch=0
+				kick=Vector2.ZERO
+				touch.reset()
+		if hp==0 and p.health>0: p.down((state[i+42]&1)!=0)
+		if id==self_id:
+			p.reconcile(position,heading,speed.y,state.decode_u32(i+4))
+		else:
+			if p.snapshot_ready and p.reports!=state[i+43]: sfx.distant(position+Vector3.UP*p.eye_height,weapon)
+			p.set_crouch((state[i+42]&2)!=0)
+			p.remote_speed=speed
+			p.apply_snapshot(position,heading)
+		p.reports=state[i+43]
+		p.health=hp
+		p.inventory=state[i+39]>>2
+		if p.weapon!=weapon: p.show_weapon(weapon)
+		p.pitch=state.decode_s16(i+22)*0.0001
+		p.ammo=state[i+38]
+		p.score=state.decode_u16(i+30)
+		p.deaths=deaths
+		p.reload_time=state.decode_u16(i+34)*0.001
 	for id in players.keys():
 		if not seen.has(id): remove_player(id)

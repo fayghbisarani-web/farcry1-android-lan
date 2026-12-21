@@ -6,6 +6,8 @@ func run():
 	await process_frame
 	var host=OS.get_cmdline_user_args()[0]=="host"
 	game.outfit=1 if host else 3
+	game.colors=game.Profiles.pack(4,2,1) if host else game.Profiles.pack(3,0,2)
+	game.nickname="سوران" if host else "Guest 42"
 	game.menu.show_page("multi")
 	if host:
 		game.menu.buttons.host.pressed.emit()
@@ -23,6 +25,14 @@ func run():
 	var guest=game.players[game.players.keys().filter(func(x):return x!=1)[0]]
 	if not host: print("Client entered from discovery address ",game.menu.address.text.is_valid_ip_address())
 	var ok=game.players[1].outfit==1 and guest.outfit==3
+	while Time.get_ticks_msec()<until and (guest.nickname!="Guest 42" or game.players[1].nickname!="سوران"):
+		await physics_frame
+	ok=ok and guest.nickname=="Guest 42" and game.players[1].nickname=="سوران"
+	ok=ok and guest.colors==game.Profiles.pack(3,0,2) and game.players[1].colors==game.Profiles.pack(4,2,1)
+	if not host: game.touch.crouched=true
+	while not guest.crouched and Time.get_ticks_msec()<until: await physics_frame
+	ok=ok and guest.crouched and guest.capsule.shape.height<1.3
+	print("Profile, seat, names: ",ok)
 	if not host: ok=ok and game.menu.address.text.is_valid_ip_address()
 	if host: guest.position=Vector3(43.4,-1.92,12)
 	while not guest.drowned and Time.get_ticks_msec()<until: await physics_frame

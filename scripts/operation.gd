@@ -39,14 +39,13 @@ func hurt(target,damage: int) -> bool:
 			g.alert=1.0
 			g.tag=3.0
 			if target.health==0:
-				target.collision_layer=0
-				target.hide()
+				target.down()
 			return true
 	return false
 
 func view_open(body,player) -> bool:
 	var start=body.position+Vector3.UP*1.52
-	var end=player.position+Vector3.UP*1.23
+	var end=player.position+Vector3.UP*(player.eye_height-0.31)
 	var query=PhysicsRayQueryParameters3D.create(start,end,1)
 	return body.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
@@ -71,7 +70,9 @@ func update(game,player,dt: float) -> void:
 	var exposed=false
 	for g in guards:
 		var b=g.body
-		if b.health<=0: continue
+		if b.health<=0:
+			b.collapse(dt,true)
+			continue
 		var offset: Vector3=player.position-b.position
 		var dist=offset.length()
 		var dir=offset.normalized()

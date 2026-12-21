@@ -68,7 +68,7 @@ func run() -> void:
 	check(g.body.health==0 and p.score==1,"guard defeated")
 	game.damage_local(100)
 	await frames(190)
-	check(p.health==100 and p.position.z>30,"respawn")
+	check(p.health==100 and p.previous_spawn in range(1,6),"new respawn site")
 	p.position=Vector3(-14,0.05,20)
 	game.yaw=0
 	game.touch.move=Vector2(0,-1)

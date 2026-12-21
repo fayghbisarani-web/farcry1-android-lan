@@ -91,8 +91,8 @@ func finish() -> ArrayMesh:
 	mesh.surface_set_material(0,mat)
 	return mesh
 
-static func part(index: int,component: String,outfit:=0) -> MeshInstance3D:
-	var key=component+str(index)+"_"+str(outfit)
+static func part(index: int,component: String,outfit:=0,colors: int=-1) -> MeshInstance3D:
+	var key=component+str(index)+"_"+str(outfit)+"_"+str(Profiles.look(outfit,colors)&7)
 	if not cache.has(key):
 		var b=new()
 		match component:
@@ -100,7 +100,7 @@ static func part(index: int,component: String,outfit:=0) -> MeshInstance3D:
 				if index==A.PISTOL: b.pistol()
 				else: b.long_arm(index)
 			"Magazine": b.magazine(index)
-			"Hands": b.hands(index,Profiles.UNIFORM[outfit])
+			"Hands": b.hands(index,Profiles.cloth(outfit,colors))
 		cache[key]=b.finish()
 	var result=MeshInstance3D.new()
 	result.name=component

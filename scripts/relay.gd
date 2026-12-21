@@ -34,7 +34,7 @@ var scarlet=V.material(Color("#ee4926"))
 var flower=V.material(Color("#ffac1c"))
 var bark=V.material(Color("#66523e"))
 
-func build(arena) -> void:
+func prepare(arena) -> void:
 	a=arena
 	rng=a.rng
 	boulder.radial_segments=7
@@ -44,12 +44,15 @@ func build(arena) -> void:
 	trunk.bottom_radius=0.22
 	trunk.height=1.0
 	make_frond()
-	var e=float(a.map_data.extent)
 	Land.texture(timber,Land.WOOD,0.53,Color("#d6bd99"))
 	Land.texture(bark,Land.WOOD,0.42,Color("#ac9781"))
 	Land.texture(basalt,Land.ROCK,0.65)
 	Land.texture(khaki,Land.WOOD,0.37,Color("#b9a990"))
 	Land.texture(teal,Land.ROCK,0.32,Color("#57836b"))
+
+func build(arena) -> void:
+	prepare(arena)
+	var e=float(a.map_data.extent)
 	a.box_at(Vector3(0,-0.52,0),Vector3(e*2,1.04,e*2),Land.ground(),true)
 	block(Vector3(0,-0.42,0),Vector3(550,0.08,550),Land.ocean())
 	for s in [-1,1]:
@@ -60,7 +63,7 @@ func build(arena) -> void:
 	station()
 	# Staggered lines of cover leave the four patrol lanes traversable.
 	for p in [Vector3(-5,0,20),Vector3(6,0,16),Vector3(-4,0,4),Vector3(4,0,-3),
-			Vector3(-4,0,-21),Vector3(6,0,-26),Vector3(17,0,9),Vector3(20,0,-18),
+			Vector3(-4,0,-21),Vector3(6,0,-26),Vector3(12,0,9),Vector3(20,0,-18),
 			Vector3(27,0,-4),Vector3(32,0,10),Vector3(-24,0,-7),Vector3(-22,0,9)]:
 		crate(p,1.9)
 		crate(p+Vector3(1.76,0,0.55),1.16)
@@ -68,6 +71,7 @@ func build(arena) -> void:
 		a.container_at(p,Color("#aa5136") if p.z<0 else Color("#276e68"))
 	for i in range(int(a.map_data.trees)):
 		var p=Vector3(rng.randf_range(-40,40),0,rng.randf_range(-40,40))
+		if (absf(p.x-18)<2.1 or absf(p.x+21)<2.1) and p.z>-14 and p.z<16: continue
 		if a.near_spawn(p) or abs(p.x)<10 or (p.x<0 and p.x>-19 and abs(p.z)<21): continue
 		if p.x>25 and i%3!=0 or p.distance_to(EXIT)<5: continue
 		if abs(p.z+11)<2.7 or abs(p.z-20)<2: continue
@@ -87,14 +91,38 @@ func build(arena) -> void:
 	flush()
 
 func tower(p: Vector3) -> void:
+	a.towers.append(p)
+	# Platform, low firing rests and an open stairwell on the positive Z side.
+	block(p+Vector3.UP*5.91,Vector3(3.54,0.18,3.54),timber,true)
+	block(p+Vector3.UP*8.34,Vector3(4.05,0.2,4.0),teal,true)
+	block(p+Vector3(0,6.415,-1.62),Vector3(3.35,0.83,0.136),timber,true)
+	block(p+Vector3(0,6.84,-1.62),Vector3(3.44,0.068,0.2),steel)
 	for s in [-1,1]:
 		for t in [-1,1]:
-			block(p+Vector3(s*1.35,4.0,t*1.35),Vector3(0.17,8,0.17),timber,true)
-			block(p+Vector3(s*1.35,3.0,0),Vector3(0.12,3.9,0.13),steel,false,Vector3(0.75*t,0,0))
-		block(p+Vector3(0,6.45,1.35*s),Vector3(2.9,0.93,0.12),timber,true)
-		block(p+Vector3(1.35*s,6.45,0),Vector3(0.12,0.93,2.9),timber,true)
-	block(p+Vector3.UP*6,Vector3(3.35,0.18,3.35),steel,true)
-	block(p+Vector3.UP*8.15,Vector3(3.55,0.22,3.55),teal,true)
+			block(p+Vector3(s*1.58,4.12,t*1.58),Vector3(0.188,8.24,0.188),timber,true)
+			block(p+Vector3(s*1.58,3.0,0),Vector3(0.146,4.34,0.125),steel,false,Vector3(0.785*t,0,0))
+			block(p+Vector3(s*1.58,1.05,t*1.58),Vector3(0.2,0.34,0.2),gold)
+		block(p+Vector3(s*1.62,6.415,0),Vector3(0.136,0.83,3.35),timber,true)
+		block(p+Vector3(s*1.62,6.84,0),Vector3(0.2,0.068,3.44),steel)
+		block(p+Vector3(s*1.42,6.415,1.62),Vector3(0.65,0.83,0.14),timber,true)
+		block(p+Vector3(0,8.19,s*1.76),Vector3(3.75,0.12,0.15),steel)
+	# Use a continuous collision surface beneath the individual treads.
+	var angle=atan(6.015/10.4)
+	var center=p+Vector3(0,3.0075,6.95)
+	var normal=Basis(Vector3.RIGHT,angle)*Vector3.UP
+	var length=Vector3(0,6.015,10.4).length()
+	block(center-normal*0.095,Vector3(2.12,0.19,length),steel,true,Vector3(angle,0,0))
+	for j in range(32):
+		var fraction=(j+0.5)/32.0
+		var point=p+Vector3(0,6.015*(1.0-fraction),1.75+10.4*fraction)
+		block(point,Vector3(2.06,0.107,0.346),timber)
+		if j%4==0:
+			for s in [-1,1]:
+				block(point+Vector3(s*1.024,0.4,0),Vector3(0.083,0.91,0.083),steel)
+		if j%8==0: block(point+Vector3(0,0.028,0.154),Vector3(1.95,0.062,0.059),gold)
+	for s in [-1,1]:
+		block(center+Vector3(s*1.04,0.83,0),Vector3(0.094,0.112,length),gold,true,Vector3(angle,0,0))
+		block(center+Vector3(s*1.04,0.34,0),Vector3(0.074,0.083,length),steel,true,Vector3(angle,0,0))
 
 func verge() -> void:
 	# Non-colliding verge and horizon trees have their own visual seed.
