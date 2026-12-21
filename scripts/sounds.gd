@@ -4,7 +4,7 @@ const RATE=44100
 const REPORTS=["shot","pistol","burst","marksman"]
 var voices={}
 func _ready() -> void:
-	for cue in ["shot","hit","hurt","sync","finish","load","pistol","burst","marksman","swap","splash"]:
+	for cue in ["shot","hit","hurt","sync","finish","load","pistol","burst","marksman","swap","splash","slash"]:
 		var voice=AudioStreamPlayer.new()
 		voice.max_polyphony=3
 		voice.volume_db=-8
@@ -21,6 +21,7 @@ func clip(cue: String) -> AudioStreamWAV:
 	random.seed=408
 	var index=REPORTS.find(cue)
 	var duration=0.76 if cue in ["finish","splash"] else 0.32
+	if cue=="slash": duration=0.51
 	if index>=0: duration=[0.58,0.44,0.48,0.93][index]
 	var samples=int(RATE*duration)
 	data.resize(samples*2)
@@ -54,6 +55,9 @@ func clip(cue: String) -> AudioStreamWAV:
 			data.encode_s16(i*2,int(sample*28700))
 			continue
 		match cue:
+			"slash":
+				var whoosh=exp(-142*pow(t-0.136,2))
+				sample=(filtered*0.91+body*1.13)*whoosh+sin(TAU*1665*t)*0.083*exp(-10*t)
 			"splash": sample=(body*4+filtered*0.35)*exp(-4*t)+sin(TAU*(390+31*sin(t*49))*t)*0.05*exp(-3*t)
 			"swap": sample=(filtered+0.3*sin(TAU*680*t))*exp(-60*t)
 			"hit": sample=(sin(TAU*1220*t)+sin(TAU*1660*t))*0.32*exp(-32*t)
@@ -71,12 +75,12 @@ func play_cue(cue: String) -> void:
 	if DisplayServer.get_name()!="headless": voices[cue].play()
 
 func distant(pos: Vector3,index: int) -> void:
-	if DisplayServer.get_name()=="headless" or index not in range(4): return
+	if DisplayServer.get_name()=="headless" or index not in range(5): return
 	if get_child_count()>34: return
 	var source=AudioStreamPlayer3D.new()
-	source.stream=voices[REPORTS[index]].stream
+	source.stream=voices["slash" if index==4 else REPORTS[index]].stream
 	source.unit_size=8.0
-	source.max_distance=89.0
+	source.max_distance=9.0 if index==4 else 89.0
 	source.volume_db=-12.0
 	source.max_db=-9
 	add_child(source)

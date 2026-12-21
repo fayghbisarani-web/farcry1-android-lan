@@ -1,6 +1,6 @@
 extends RefCounted
-## A fixed 44 bytes per player. Handles are sent separately on roster changes.
-const STRIDE=44
+## A fixed 45 bytes per player. Handles are sent separately on roster changes.
+const STRIDE=45
 
 static func encode(players: Dictionary,slots: Dictionary) -> PackedByteArray:
 	var data=PackedByteArray()
@@ -24,10 +24,11 @@ static func encode(players: Dictionary,slots: Dictionary) -> PackedByteArray:
 		data[offset+36]=slots[id]|(p.team<<3)
 		data[offset+37]=p.health
 		data[offset+38]=p.ammo
-		data[offset+39]=p.weapon|(p.inventory<<2)
-		data[offset+40]=p.outfit
-		data[offset+41]=p.colors
+		data[offset+39]=p.weapon|(p.inventory<<3)
+		data[offset+40]=p.outfit|((p.colors>>8)<<3)
+		data[offset+41]=p.colors&255
 		data[offset+42]=int(p.drowned)|(int(p.crouched)<<1)
 		data[offset+43]=p.reports&255
+		data[offset+44]=roundi(wrapf(p.incoming,0.0,TAU)*256.0/TAU)&255
 		offset+=STRIDE
 	return data

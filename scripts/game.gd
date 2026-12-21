@@ -1,5 +1,5 @@
 extends Node
-## Verdant Frontier v0.7. Offline operation and host-authoritative LAN.
+## Verdant Frontier v0.8. Offline operation and host-authoritative LAN.
 const Operation=preload("res://scripts/operation.gd")
 const Sounds=preload("res://scripts/sounds.gd")
 const Arena = preload("res://scripts/arena.gd")
@@ -11,7 +11,7 @@ const Arms=preload("res://scripts/armory.gd")
 const Viewmodel=preload("res://scripts/viewmodel.gd")
 const Supplies=preload("res://scripts/supplies.gd")
 const PORT = 27888
-const PROTOCOL = 7
+const PROTOCOL = 8
 const Front=preload("res://scripts/front.gd")
 const Profiles=preload("res://scripts/identities.gd")
 const Hotspot=preload("res://scripts/hotspot.gd")
@@ -538,6 +538,7 @@ func gear_action(cycle: bool) -> void:
 	if not joined or leaving or not hud.visible or not players.has(local_id()): return
 	var p=players[local_id()]
 	if p.health<=0: return
+	if not cycle and p.weapon==Arms.KNIFE: return
 	if not cycle and p.ammo==Arms.SIZE[p.weapon]:
 		touch.notify_player("MAG FULL")
 		return
@@ -579,6 +580,9 @@ func read_input() -> Array:
 	aiming=touch.scoped if touch.touch_enabled else Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	if not touch.touch_enabled: touch.scoped=aiming
 	var kind=players[local_id()].weapon if players.has(local_id()) else Arms.RIFLE
+	if kind==Arms.KNIFE:
+		aiming=false
+		touch.scoped=false
 	camera.fov=Arms.ZOOM[kind] if aiming else 83
 	var look=touch.take_look()
 	var speed=0.0038*camera.fov/83.0
@@ -673,7 +677,7 @@ func _physics_process(delta: float) -> void:
 				continue
 			if supplies!=null: p.collect(supplies.caches)
 			p.animate_stride(delta)
-			if (p.fire_held or p.fire_pending) and p.input_age<0.24 and p.cooldown<=0 and p.switch_time<=0 and p.reload_time<=0 and p.ammo>0:
+			if (p.fire_held or p.fire_pending) and p.input_age<0.24 and p.cooldown<=0 and p.switch_time<=0 and p.reload_time<=0 and (p.ammo>0 or p.weapon==Arms.KNIFE):
 				shoot(p)
 			p.fire_pending=false
 		tick+=delta
@@ -725,7 +729,7 @@ func _physics_process(delta: float) -> void:
 			if operation.complete: return
 		if local.health<prior_hp:
 			sfx.play_cue("hurt")
-			touch.damage_time=0.35
+			if not local.drowned: touch.warn(local.incoming)
 		if local.reload_time>0 and not loading: sfx.play_cue("load")
 		loading=local.reload_time>0
 		prior_hp=local.health
@@ -743,9 +747,10 @@ func _physics_process(delta: float) -> void:
 			roster.text="%d / 8 PLAYERS\n%s%s" % [players.size(),MODES[mode],team_text]
 	flash=maxf(0,flash-delta)
 
-func damage_local(amount: int) -> void:
+func damage_local(amount: int,from_world: Vector3=Vector3.INF) -> void:
 	var player=players[1]
 	if player.health<=0: return
+	if from_world.is_finite(): player.note_source(from_world)
 	player.health=maxi(player.health-amount,0)
 	if player.health==0:
 		player.deaths+=1
@@ -753,13 +758,25 @@ func damage_local(amount: int) -> void:
 
 func shoot(p: CharacterBody3D) -> void:
 	var confirmed=false
-	p.ammo-=1
+	var melee=p.weapon==Arms.KNIFE
+	if not melee: p.ammo-=1
+	if not p.local_view: p.play_attack()
 	p.cooldown=Arms.DELAY[p.weapon]
 	var damage=Arms.DAMAGE[p.weapon]
 	var eye=p.position+Vector3.UP*p.eye_height
 	var direction=Basis(Vector3.UP,p.aim_yaw)*Basis(Vector3.RIGHT,p.pitch)*Vector3.FORWARD
-	var query=PhysicsRayQueryParameters3D.create(eye,eye+direction*100,3,[p.get_rid()])
-	var hit=arena.get_world_3d().direct_space_state.intersect_ray(query)
+	var reach=Arms.REACH if melee else 100.0
+	var space=arena.get_world_3d().direct_space_state
+	var query=PhysicsRayQueryParameters3D.create(eye,eye+direction*reach,3,[p.get_rid()])
+	var hit=space.intersect_ray(query)
+	if melee and hit.is_empty():
+		# A short arc bounded by solid geometry. At most one target per swing.
+		for bias in [-0.16,0.16,-0.31,0.31]:
+			query.to=eye+direction.rotated(Vector3.UP,bias)*reach
+			var candidate=space.intersect_ray(query)
+			if not candidate.is_empty() and (candidate.collider is CharacterBody3D or candidate.collider in targets):
+				hit=candidate
+				break
 	if not hit.is_empty():
 		var victim=hit["collider"]
 		if operation!=null and operation.hurt(victim,damage):
@@ -771,6 +788,7 @@ func shoot(p: CharacterBody3D) -> void:
 			p.score+=1
 		elif victim in players.values() and victim.health>0 and (mode==0 or victim.team!=p.team):
 			confirmed=true
+			victim.note_source(p.position)
 			victim.health=maxi(0,victim.health-damage)
 			if victim.health==0:
 				p.score+=1
@@ -786,9 +804,9 @@ func shoot(p: CharacterBody3D) -> void:
 
 @rpc("authority","call_remote","unreliable")
 func shot_feedback(confirmed: bool,kind: int) -> void:
-	flash=0.055
+	flash=0.0 if kind==Arms.KNIFE else 0.055
 	kick_index+=1
-	var bump: float=[0.034,0.049,0.027,0.077][kind]
+	var bump: float=[0.034,0.049,0.027,0.077,0.0][kind]
 	if aiming: bump*=0.59
 	kick.x=clampf(kick.x+sin(kick_index*2.35)*bump*0.32,-0.035,0.035)
 	kick.y=minf(kick.y+bump,0.107)
@@ -817,16 +835,17 @@ func snapshot(state: PackedByteArray) -> void:
 	for i in range(0,state.size(),Wire.STRIDE):
 		var id=state.decode_u32(i)
 		var hp=state[i+37]
-		var weapon=state[i+39]&3
+		var weapon=state[i+39]&7
+		if weapon>=Arms.NAMES.size(): return
 		var place=state[i+36]
 		var position=Vector3(state.decode_float(i+8),state.decode_float(i+12),state.decode_float(i+16))
 		var heading=state.decode_s16(i+20)*0.0001
 		var speed=Vector3(state.decode_s16(i+24),state.decode_s16(i+26),state.decode_s16(i+28))*0.01
 		var deaths=state.decode_u16(i+32)
-		var skin=state[i+40]
+		var skin=state[i+40]&7
 		if not Profiles.valid(skin) or not position.is_finite(): return
 		seen.append(id)
-		add_player(id,place&7,place>>3,skin,state[i+41])
+		add_player(id,place&7,place>>3,skin,state[i+41]|((state[i+40]&8)<<5))
 		var p=players[id]
 		var respawn=hp>0 and (p.health<=0 or p.deaths!=deaths)
 		if respawn:
@@ -841,13 +860,16 @@ func snapshot(state: PackedByteArray) -> void:
 		if id==self_id:
 			p.reconcile(position,heading,speed.y,state.decode_u32(i+4))
 		else:
-			if p.snapshot_ready and p.reports!=state[i+43]: sfx.distant(position+Vector3.UP*p.eye_height,weapon)
+			if p.snapshot_ready and p.reports!=state[i+43]:
+				sfx.distant(position+Vector3.UP*p.eye_height,weapon)
+				if hp>0: p.play_attack()
 			p.set_crouch((state[i+42]&2)!=0)
 			p.remote_speed=speed
 			p.apply_snapshot(position,heading)
 		p.reports=state[i+43]
 		p.health=hp
-		p.inventory=state[i+39]>>2
+		p.incoming=state[i+44]*(TAU/256.0)
+		p.inventory=state[i+39]>>3
 		if p.weapon!=weapon: p.show_weapon(weapon)
 		p.pitch=state.decode_s16(i+22)*0.0001
 		p.ammo=state[i+38]

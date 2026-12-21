@@ -2,6 +2,8 @@ extends Control
 ## Artwork and hit targets share the same 1536 by 864 reference frame.
 const ART=preload("res://interface/frontier.webp")
 const FONT=preload("res://interface/NotoSansArabic-Bold.ttf")
+const ROSTER=preload("res://textures/scouts.webp")
+const ARMS=preload("res://scripts/armory.gd")
 const P=preload("res://scripts/identities.gd")
 const MAPS=preload("res://scripts/catalog.gd")
 const V=preload("res://scripts/visuals.gd")
@@ -34,6 +36,10 @@ var model: Node3D
 var badge: Control
 var busy:=false
 var turn:=0.0
+var close_up:=false
+var inspect_arm:=-1
+var counter: Label
+var hat_label: Label
 var saved_ip:=""
 var profile_path=P.FILE
 
@@ -253,11 +259,16 @@ func show_page(target: String) -> void:
 		"character":
 			selected=game.outfit
 			cloth_id=game.colors&7
-			hat_id=(game.colors>>3)&3
-			tint_id=game.colors>>5
-			plate(content,Rect2(0,0,874,864),Color(0.018,0.027,0.04,0.86))
-			heading("تغییر کاراکتر","PLAYER    /    0.7")
-			text_line(content,"نام بازیکن",1300,224,182,79,23,AMBER)
+			hat_id=(game.colors>>3)&7
+			tint_id=game.colors>>6
+			close_up=false
+			inspect_arm=-1
+			plate(content,Rect2(0,0,874,864),Color(0.022,0.049,0.063,0.94))
+			plate(content,Rect2(52,57,6,51),AMBER)
+			counter=text_line(content,"",78,53,562,51,25,AMBER,true)
+			counter.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+			text_line(content,"تغییر کاراکتر",1079,26,403,110,42)
+			text_line(content,"تغییر نام",1300,148,182,66,25,AMBER)
 			handle=LineEdit.new()
 			handle.name="PlayerName"
 			handle.max_length=16
@@ -269,21 +280,60 @@ func show_page(target: String) -> void:
 			handle.add_theme_stylebox_override("normal",style(Color("#181d20"),Color("#806d43")))
 			handle.add_theme_stylebox_override("focus",style(Color("#151c1c"),AMBER))
 			handle.select_all_on_focus=true
-			at(content,handle,925,224,369,75)
+			at(content,handle,925,146,394,68)
 			handle.mouse_filter=Control.MOUSE_FILTER_STOP
 			handle.text_submitted.connect(func(_value): handle.release_focus())
-			for i in range(4):
-				key(content,"outfit"+str(i),P.NAMES[i],925+141*i,323,132,68,choose.bind(i),false,false,23)
-				key(content,"hat"+str(i),P.HATS[i],925+141*i,505,132,67,pick.bind("hat",i),false,false,22)
+			for i in range(P.COUNT):
+				var tile=key(content,"outfit"+str(i),"",925+141*(i%4),235+135*(i/4),132,126,choose.bind(i))
+				portrait_cell(tile,i,6,6,120,114)
 			for row in range(2):
-				var y=412+row*185
+				var y=515+row*148
 				var kind="cloth" if row==0 else "tint"
-				text_line(content,"رنگ لباس" if row==0 else "رنگ کلاه",1351,y,131,63,22,AMBER)
+				text_line(content,"رنگ لباس" if row==0 else "رنگ کلاه",1351,y,131,55,22,AMBER)
 				for i in range(P.DYES.size()):
-					key(content,kind+str(i),"",925+61*i,y,54,60,pick.bind(kind,i))
-			key(content,"save","ذخیره و بازگشت",925,691,557,87,save_choice,true)
-			text_line(content,"برای چرخاندن کاراکتر روی آن بکش.",70,769,560,60,21)
+					key(content,kind+str(i),"",925+61*i,y,54,55,pick.bind(kind,i))
+			text_line(content,"مدل کلاه",1351,587,131,58,22,AMBER)
+			key(content,"prior","‹",925,587,90,58,spin_hat.bind(-1),false,true,34)
+			key(content,"next","›",1255,587,90,58,spin_hat.bind(1),false,true,34)
+			hat_label=text_line(content,"",1018,583,233,67,23,WHITE)
+			hat_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			key(content,"save","ذخیره و بازگشت",925,748,557,78,save_choice,true)
+			key(content,"closer","نمای نزدیک",78,751,220,70,zoom_model,false,false,22)
+			key(content,"examine","نمای سلاح",315,751,220,70,examine,false,false,22)
+			key(content,"reset","رنگ اصلی",552,751,220,70,reset_color,false,false,22)
 			refresh_model()
+
+func portrait_cell(parent,id: int,x: int,y: int,w: int,h: int) -> void:
+	var atlas=AtlasTexture.new()
+	atlas.atlas=ROSTER
+	atlas.region=Rect2(384*(id%4)+22,512*(id/4),340,340.0*h/w)
+	atlas.filter_clip=true
+	var art=TextureRect.new()
+	art.texture=atlas
+	art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	at(parent,art,x,y,w,h)
+
+func spin_hat(dir: int) -> void:
+	pick("hat",posmod(hat_id+dir,P.COUNT))
+
+func reset_color() -> void:
+	cloth_id=0
+	tint_id=0
+	hat_id=selected
+	inspect_arm=-1
+	refresh_model()
+
+func zoom_model() -> void:
+	if inspect_arm>=0: close_up=false
+	else: close_up=not close_up
+	inspect_arm=-1
+	refresh_model()
+
+func examine() -> void:
+	inspect_arm+=1
+	if inspect_arm>=ARMS.NAMES.size(): inspect_arm=-1
+	close_up=false
+	refresh_model()
 
 func save_choice() -> void:
 	var nickname=P.clean(handle.text)
@@ -298,19 +348,19 @@ func save_choice() -> void:
 
 func update_badge() -> void:
 	for c in badge.get_children(): c.queue_free()
-	if game.outfit==0 and game.colors==0 and game.nickname==P.DEFAULT_NAME: return
-	plate(badge,Rect2(178,737,192,68),Color("#211f1c"))
+	plate(badge,Rect2(177,737,199,69),Color("#171915"))
 	var who=text_line(badge,game.nickname,183,728,184,55,22,WHITE)
 	who.add_theme_font_override("font",mixed)
 	who.text_direction=Control.TEXT_DIRECTION_AUTO
 	who.clip_text=true
 	who.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	who.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
-	text_line(badge,P.NAMES[game.outfit],182,764,116,43,20,AMBER).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	text_line(badge,"VF   /   %02d" % (game.outfit+1),184,767,148,39,17,AMBER,true).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	plate(badge,Rect2(43,736,96,72),INK)
-	show_model(badge,game.outfit,true)
+	portrait_cell(badge,game.outfit,44,733,94,78)
 
 func pick(section: String,i: int) -> void:
+	inspect_arm=-1
 	match section:
 		"cloth": cloth_id=i
 		"hat": hat_id=i
@@ -319,18 +369,22 @@ func pick(section: String,i: int) -> void:
 
 func choose(i: int) -> void:
 	selected=i
-	hat_id=i
-	refresh_model()
+	reset_color()
 
 func refresh_model() -> void:
-	for kind in ["outfit","hat","cloth","tint"]:
+	hat_label.text=P.HATS[hat_id]
+	counter.text="VF     /     %02d     —     08" % (selected+1) if inspect_arm<0 else "ZAGROS     /     "+ARMS.NAMES[inspect_arm]
+	buttons.closer.text="کاراکتر" if inspect_arm>=0 else ("نمای کامل" if close_up else "نمای نزدیک")
+	buttons.examine.text="نمای سلاح" if inspect_arm<0 else ("سلاح بعدی" if inspect_arm<4 else "بازگشت")
+	for kind in ["outfit","cloth","tint"]:
 		var active={"outfit":selected,"hat":hat_id,"cloth":cloth_id,"tint":tint_id}[kind]
 		var swatch=kind in ["cloth","tint"]
-		for i in range(P.DYES.size() if swatch else 4):
+		for i in range(P.DYES.size() if swatch else P.COUNT):
 			var btn=buttons[kind+str(i)]
 			var bg=P.DYES[i] if swatch else (Color("#453820") if i==active else Color("#202526"))
 			var border=AMBER if i==active else Color("#685c45")
 			var frame=style(bg,border,4 if i==active else 1)
+			frame.set_corner_radius_all(5)
 			if swatch:
 				frame.set_corner_radius_all(7)
 				btn.text="•" if i==active else ("↺" if i==0 else "")
@@ -344,7 +398,7 @@ func refresh_model() -> void:
 func show_model(parent: Control,id: int,portrait: bool) -> void:
 	var wrap=SubViewportContainer.new()
 	if portrait: at(parent,wrap,43,736,96,72)
-	else: at(parent,wrap,93,40,690,715)
+	else: at(parent,wrap,78,48,718,692)
 	var world=SubViewport.new()
 	world.transparent_bg=true
 	world.own_world_3d=true
@@ -352,13 +406,14 @@ func show_model(parent: Control,id: int,portrait: bool) -> void:
 	wrap.add_child(world)
 	world.render_target_update_mode=SubViewport.UPDATE_ONCE if portrait else SubViewport.UPDATE_WHEN_VISIBLE
 	var cam=Camera3D.new()
-	cam.position=Vector3(0,1.58,2) if portrait else Vector3(0,1.05,3.55)
-	cam.fov=13 if portrait else 33
-	cam.rotation.x=-0.04 if not portrait else 0.0
+	cam.position=Vector3(0,1.38,1.7) if close_up else Vector3(0,0.908,3.31)
+	cam.fov=33
+	cam.rotation.x=-0.022 if close_up else 0.0
+	world.msaa_3d=Viewport.MSAA_2X
 	cam.environment=Environment.new()
 	cam.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	cam.environment.ambient_light_color=Color("#c1cee1")
-	cam.environment.ambient_light_energy=0.68
+	cam.environment.ambient_light_energy=0.77
 	world.add_child(cam)
 	for k in range(2):
 		var light=DirectionalLight3D.new()
@@ -366,17 +421,30 @@ func show_model(parent: Control,id: int,portrait: bool) -> void:
 		light.light_energy=1.08 if k==0 else 1.65
 		light.light_color=Color("#fff1d2") if k==0 else AMBER
 		world.add_child(light)
-	var avatar=V.character(0,id,game.colors if portrait else style_code)
+	if inspect_arm>=0:
+		model=Node3D.new()
+		world.add_child(model)
+		var arm=MODEL.world_weapon(inspect_arm)
+		model.add_child(arm)
+		arm.position.z=[0.116,0.06,0.178,0.216,0.069][inspect_arm]
+		arm.position.y=[0.05,0.05,0.045,0.0,0.03][inspect_arm]
+		cam.position=Vector3(0,0.045,[2.0,0.72,2.19,2.42,0.96][inspect_arm])
+		model.rotation.y=PI/2-0.12
+		preview=wrap
+		turn=1.6
+		return
+	var avatar=V.character(0,id,style_code)
 	world.add_child(avatar)
-	avatar.rotation.y=PI+0.28 if portrait else PI-0.47
+	avatar.rotation.y=PI-0.20
 	if not portrait:
 		var rifle=MODEL.world_weapon(0)
 		avatar.get_node("Upper").add_child(rifle)
-		rifle.position=Vector3(0.1,0.13,-0.39)
+		rifle.position=Vector3(0.099,0.092,-0.40)
+		rifle.rotation.x=-0.09
 		rifle.scale=Vector3.ONE*0.86
 		model=avatar
 		preview=wrap
-		turn=0
+		turn=1.6
 
 func _input(e: InputEvent) -> void:
 	if not is_visible_in_tree() or page!="character" or not is_instance_valid(model): return
@@ -389,4 +457,4 @@ func _input(e: InputEvent) -> void:
 func _process(dt: float) -> void:
 	if page=="character" and is_visible_in_tree() and is_instance_valid(model):
 		turn=maxf(0,turn-dt)
-		if turn<=0: model.rotation.y+=dt*0.21
+		if turn<=0: model.rotation.y+=dt*(0.39 if inspect_arm>=0 else 0.18)

@@ -45,6 +45,16 @@ func run() -> void:
 		tap(3)
 		tap(4)
 		await frames(20)
+	check(p.weapon==Arms.KNIFE and game.gun.kind==Arms.KNIFE,"karambit in cycle")
+	var prev=game.training_hits
+	tap(3)
+	tap(2)
+	game.shoot(p)
+	await frames(2)
+	check(game.training_hits==prev and p.ammo==0 and p.reload_time<=0,"knife cannot fire at range or reload")
+	check(game.gun.visible and not game.touch.scoped and not game.gun.muzzle.visible,"knife swing without zoom or flash")
+	tap(4)
+	await frames(35)
 	check(p.ammo==23,"magazines survive a full cycle")
 	tap(3)
 	await frames(2)
@@ -83,12 +93,12 @@ func run() -> void:
 	game.start_operation()
 	await frames(3)
 	p=game.players[1]
-	check(p.inventory==Arms.START and game.supplies.items.size()==6,"solo starts with rifle and pistol")
+	check(p.inventory==Arms.START and game.supplies.items.size()==6,"solo starts with rifle, pistol and karambit")
 	for item in game.supplies.caches.slice(0,2):
 		p.position=item[1]+Vector3.UP*0.05
 		await frames(3)
 		check(p.weapon==item[0] and p.owns(item[0]),"collect and auto-equip")
-	check(p.inventory==Arms.ALL,"all four owned")
+	check(p.inventory==Arms.ALL,"all five owned")
 	p.restock()
 	check(p.ammo==6,"respawn respects active weapon capacity")
 	game.end_session("done")

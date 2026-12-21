@@ -1,7 +1,7 @@
 extends RefCounted
 ## Small UDP rendezvous separate from ENet. No DNS, server or Wi-Fi credentials.
-const ASK="VF_FIND_7 "
-const OFFER="VF_READY_7 "
+const ASK="VF_FIND_8 "
+const OFFER="VF_READY_8 "
 var socket: PacketPeerUDP
 var host:=false
 var token:=""
@@ -92,8 +92,8 @@ func poll(dt: float) -> String:
 		if host and text.begins_with(ASK):
 			var challenge=text.trim_prefix(ASK)
 			if challenge.length() in range(1,11) and challenge.is_valid_int():
-				send(sender,socket.get_packet_port(),(OFFER if available else "VF_FULL_7 ")+challenge)
+				send(sender,socket.get_packet_port(),(OFFER if available else "VF_FULL_8 ")+challenge)
 		elif not host:
 			if text==OFFER+token: return sender
-			if text=="VF_FULL_7 "+token: return "full"
+			if text=="VF_FULL_8 "+token: return "full"
 	return "timeout" if not host and elapsed>8.0 else ""

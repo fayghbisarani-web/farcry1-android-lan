@@ -16,6 +16,9 @@ var previous_spawn:=-1
 var ack:=0
 var applied_ticks:=0
 var reports:=0
+var incoming:=0.0
+var impulse:=0.0
+var attack_flash: MeshInstance3D
 var remote_speed:=Vector3.ZERO
 var snapshot_age:=0.0
 var history: Dictionary={}
@@ -68,6 +71,28 @@ func show_weapon(index: int) -> void:
 	avatar.get_node("Upper").add_child(carried)
 	carried.position=Vector3(0.10,0.13,-0.39 if weapon!=Arms.PISTOL else -0.51)
 	carried.scale=Vector3.ONE*0.86
+	attack_flash=Models.spark(weapon)
+	carried.add_child(attack_flash)
+	pose_weapon(0.0)
+
+func note_source(origin: Vector3) -> void:
+	var d=origin-position
+	incoming=atan2(d.x,d.z)
+
+func play_attack() -> void:
+	impulse=1.0
+	pose_weapon(impulse)
+
+func pose_weapon(t: float) -> void:
+	if not is_instance_valid(carried): return
+	if weapon==Arms.KNIFE:
+		var cut=sin((1.0-t)*PI)
+		carried.position=Vector3(0.115-0.14*cut,0.045+0.08*t,-0.373-0.13*cut)
+		carried.rotation=Vector3(0.56,-0.42+cut*1.28,0.17-cut)
+	else:
+		carried.position=Vector3(0.098,0.103+t*0.014,(-0.40 if weapon!=Arms.PISTOL else -0.49)+t*0.054)
+		carried.rotation=Vector3(0.104*t,0.013*t,-0.064*t)
+	if attack_flash: attack_flash.visible=weapon!=Arms.KNIFE and t>0.74
 
 func equip(index: int) -> void:
 	if not owns(index) or weapon==index: return
@@ -92,7 +117,7 @@ func collect(caches: Array) -> void:
 			return
 
 func reload_magazine() -> void:
-	if health>0 and reload_time<=0 and ammo<Arms.SIZE[weapon]:
+	if weapon!=Arms.KNIFE and health>0 and reload_time<=0 and ammo<Arms.SIZE[weapon]:
 		reload_time=Arms.RELOAD[weapon]
 
 func restock() -> void:
@@ -101,6 +126,8 @@ func restock() -> void:
 	if fall_mat!=null:
 		for item in avatar.find_children("*","MeshInstance3D",true,false): item.material_override=null
 		fall_mat=null
+	impulse=0
+	pose_weapon(0.0)
 	avatar.rotation=Vector3.ZERO
 	avatar.position=Vector3.ZERO
 	avatar.visible=not local_view
@@ -144,6 +171,8 @@ func down(water:=false) -> void:
 	history.clear()
 	adjustment=Vector3.ZERO
 	if title: title.hide()
+	impulse=0.0
+	if attack_flash: attack_flash.hide()
 	if water or local_view: avatar.hide()
 
 func collapse(dt: float,authority: bool) -> void:
@@ -179,6 +208,8 @@ func animate_stride(delta: float) -> void:
 	duck=move_toward(duck,1.0 if crouched else 0.0,delta*6.2)
 	if title: title.position.y=2.02-duck*0.54
 	if not avatar.visible: return
+	impulse=move_toward(impulse,0.0,delta*(2.55 if weapon==Arms.KNIFE else 5.3))
+	pose_weapon(impulse)
 	var moved=position.distance_to(last_step)
 	last_step=position
 	gait+=minf(moved,0.4)*3.1
@@ -189,7 +220,10 @@ func animate_stride(delta: float) -> void:
 		upper_leg.rotation=Vector3(stride*(1-duck*0.77)+duck*1.20,0,duck*side*0.16)
 		upper_leg.get_node("Shin").rotation.x=-2.43*duck-maxf(stride,0.0)*0.63*(1.0-duck)
 	avatar.position.y=absf(sin(gait))*swing*0.08-duck*0.50
-	avatar.get_node("Upper").rotation=Vector3(clampf(pitch,-0.75,0.75)-duck*0.11,sin(gait)*swing*0.11,cos(gait)*swing*0.06)
+	var upper=avatar.get_node("Upper")
+	upper.position=Vector3(0,1.15,impulse*0.034)
+	upper.rotation=Vector3(clampf(pitch,-0.75,0.75)-duck*0.11+impulse*0.103,sin(gait)*swing*0.11,cos(gait)*swing*0.06-impulse*0.046)
+	if weapon==Arms.KNIFE: upper.rotation.y+=sin(impulse*PI)*0.42
 
 func setup(id: int, group: int, local: bool, authoritative: bool, selected:=0, palette: int=-1) -> void:
 	peer_id = id
@@ -293,7 +327,7 @@ func simulate(delta: float) -> void:
 	var drive = input_move if input_age < 0.28 else Vector2.ZERO
 	applied_ticks+=1
 	move_body(drive,delta)
-	if input_age<0.28 and ammo==0 and fire_held:
+	if weapon!=Arms.KNIFE and input_age<0.28 and ammo==0 and fire_held:
 		reload_magazine()
 
 func move_body(drive: Vector2,dt: float) -> void:

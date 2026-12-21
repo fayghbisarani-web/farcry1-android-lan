@@ -14,6 +14,9 @@ var message_time:=0.0
 var swap_flash:=0.0
 var hit_time:=0.0
 var damage_time:=0.0
+var incoming:=0.0
+var edge:=Vector2.UP
+const WARNING=0.69
 var waypoint:=Vector2.ZERO
 var objective_text:=""
 var progress:=0.0
@@ -95,19 +98,19 @@ func _input(event: InputEvent) -> void:
 				jumping=true
 				jump_duration=0
 				hold_done=false
-			elif p.distance_to(buttons[2])<42 and reload_id==-1:
+			elif p.distance_to(buttons[2])<42 and reload_id==-1 and weapon!=A.KNIFE:
 				reload_id=id
 				reloading=true
 				reload_pressed.emit()
-			elif p.distance_to(buttons[3])<44:
+			elif p.distance_to(buttons[3])<44 and weapon!=A.KNIFE:
 				scoped=not scoped
 			elif p.distance_to(buttons[4])<46:
 				swap_flash=0.18
 				cycle_pressed.emit()
-			elif p.x<size.x*0.43 and move_id==-1 and p.y>size.y*0.30:
+			elif p.x<size.x*0.28 and move_id==-1 and p.y>size.y*0.54:
 				move_id=id
 				origin=p
-			elif p.x>=size.x*0.43 and look_id==-1 and p.y>75:
+			elif look_id==-1 and p.y>75:
 				look_id=id
 		else:
 			if id==move_id:
@@ -129,7 +132,7 @@ func _input(event: InputEvent) -> void:
 		queue_redraw()
 	elif event is InputEventScreenDrag:
 		if event.index==move_id:
-			move=((event.position-origin)/75.0).limit_length()
+			move=((event.position-origin)/60.0).limit_length()
 		elif event.index==look_id or event.index==fire_id:
 			look_delta+=event.relative
 		queue_redraw()
@@ -159,6 +162,36 @@ func notify_player(msg: String) -> void:
 	message=msg
 	message_time=1.45
 
+func warn(angle: float) -> void:
+	incoming=angle
+	damage_time=WARNING
+
+func direction_edge(view_yaw: float) -> Vector2:
+	# Incoming angle is a world bearing. Keep the cue aligned when turning.
+	var delta=incoming-view_yaw
+	var v=Vector2(sin(delta),cos(delta))
+	if absf(v.x)>absf(v.y): return Vector2.RIGHT if v.x>0 else Vector2.LEFT
+	return Vector2.DOWN if v.y>0 else Vector2.UP
+
+func draw_warning() -> void:
+	if damage_time<=0: return
+	var k=minf(1.0,damage_time/WARNING*1.68)
+	var middle=(Vector2.ONE+edge)*size*0.5
+	var tangent=edge.orthogonal()
+	var half_length=(size.x if edge.y!=0 else size.y)*0.355
+	var inner=Color(0.87,0.02,0.014,0.0)
+	for i in range(24):
+		var a=-1.0+i/12.0
+		var b=a+1.0/12.0
+		var start=middle+tangent*(half_length*a)
+		var end=middle+tangent*(half_length*b)
+		var wa=maxf(0.0,1.0-a*a)
+		var wb=maxf(0.0,1.0-b*b)
+		var depth=size.y*0.14
+		draw_polygon(PackedVector2Array([start,end,end-edge*maxf(wb*depth,0.4),start-edge*maxf(wa*depth,0.4)]),PackedColorArray([Color(1,0.025,0.015,k*wa),Color(1,0.025,0.015,k*wb),inner,inner]))
+	var tip=middle-edge*25
+	draw_polyline(PackedVector2Array([tip-tangent*30-edge*14,tip,tip+tangent*30-edge*14]),Color(1,0.3,0.21,k),5.0,true)
+
 func track(camera: Camera3D,op,dt: float,player) -> void:
 	weapon=player.weapon
 	inventory=player.inventory
@@ -168,6 +201,7 @@ func track(camera: Camera3D,op,dt: float,player) -> void:
 	swap_flash=maxf(0,swap_flash-dt)
 	hit_time=maxf(hit_time-dt,0)
 	damage_time=maxf(damage_time-dt,0)
+	if damage_time>0: edge=direction_edge(camera.rotation.y)
 	tags.clear()
 	objective_text=""
 	if op!=null and not op.complete:
@@ -201,15 +235,15 @@ func _draw() -> void:
 		caption(center+Vector2(0,53),"Respawning…",22,Color.WHITE)
 		return
 	if dead:
-		draw_rect(Rect2(Vector2.ZERO,size),Color(0.13,0.015,0.01,0.25))
+		draw_rect(Rect2(Vector2.ZERO,size),Color(0.02,0.025,0.02,0.23))
+		draw_warning()
 		caption(Vector2(center.x,size.y*0.73),"RESPAWNING…",26,Color("#fff5db"))
 		return
 	var amber=Color("#ffcc60")
 	var dark=Color(0.018,0.065,0.08,0.81)
 	draw_rect(Rect2(36,12,536,58),Color(0.01,0.047,0.055,0.57))
 	draw_rect(Rect2(size.x-401,12,365,58),Color(0.01,0.047,0.055,0.57))
-	if damage_time>0:
-		draw_rect(Rect2(Vector2.ZERO,size),Color(1.0,0.18,0.1,damage_time*2),false,28)
+	draw_warning()
 	if scoped and reload_fraction<0:
 		if weapon==A.SNIPER:
 			draw_arc(center,215,0,TAU,112,Color(0,0.04,0.05,0.85),9,true)
@@ -241,14 +275,15 @@ func _draw() -> void:
 			draw_arc(center,37,-PI/2,-PI/2+progress*TAU,48,amber,6,true)
 	draw_ammo(dark,amber)
 	if not touch_enabled: return
-	var base=origin if move_id!=-1 else Vector2(135,size.y-135)
-	draw_circle(base,76,Color(0,0,0,0.35))
-	draw_arc(base,76,0,TAU,52,Color(1,1,1,0.48),2,true)
-	draw_circle(base+move*58,29,Color(0.8,0.95,0.85,0.6))
+	var base=origin if move_id!=-1 else Vector2(122,size.y-122)
+	draw_circle(base,60,Color(0,0,0,0.35))
+	draw_arc(base,60,0,TAU,52,Color(1,1,1,0.48),2,true)
+	draw_circle(base+move*45,24,Color(0.8,0.95,0.85,0.6))
 	var radii=[55.0,45.0,42.0,44.0,46.0]
 	var active=[firing,jumping or crouched,reloading or reload_fraction>=0,scoped,swap_flash>0]
 	var buttons=button_positions()
 	for i in range(buttons.size()):
+		if weapon==A.KNIFE and i in [2,3]: continue
 		var p=buttons[i]
 		var ink=amber if i==0 or active[i] else Color.WHITE
 		draw_circle(p,radii[i]+2,Color(0,0,0,0.22))
@@ -265,12 +300,13 @@ func draw_ammo(dark: Color,amber: Color) -> void:
 	var accent=A.COLOR[weapon]
 	draw_rect(Rect2(p-Vector2(128,31),Vector2(256,62)),dark)
 	draw_rect(Rect2(p-Vector2(128,31),Vector2(4,62)),accent)
-	caption(p+Vector2(-61,-6),A.NAMES[weapon],19,accent)
-	caption(p+Vector2(51,-4),"%02d / %02d" % [bullets,A.SIZE[weapon]],23,Color.WHITE if bullets>2 else amber)
-	for i in range(4):
+	caption(p+Vector2(-61,-6),A.NAMES[weapon],18,accent)
+	if weapon==A.KNIFE: caption(p+Vector2(51,-4),"MELEE",18,Color.WHITE)
+	else: caption(p+Vector2(51,-4),"%02d / %02d" % [bullets,A.SIZE[weapon]],23,Color.WHITE if bullets>2 else amber)
+	for i in range(A.NAMES.size()):
 		var color=accent if i==weapon else (Color.WHITE if (inventory & (1<<i)) else Color("#526267"))
-		draw_rect(Rect2(p+Vector2(-103+23*i,13),Vector2(17,4)),color)
-	var value=reload_fraction if reload_fraction>=0 else float(bullets)/A.SIZE[weapon]
+		draw_rect(Rect2(p+Vector2(-110+20*i,13),Vector2(15,4)),color)
+	var value=reload_fraction if reload_fraction>=0 else (1.0 if weapon==A.KNIFE else float(bullets)/A.SIZE[weapon])
 	draw_rect(Rect2(p+Vector2(-1,13),Vector2(106,4)),Color("#586367"))
 	draw_rect(Rect2(p+Vector2(-1,13),Vector2(106*value,4)),amber if reload_fraction>=0 else accent)
 	if reload_fraction>=0 or message_time>0:
@@ -285,6 +321,12 @@ func stroke(p: Vector2,points: Array,c: Color,w:=3.6) -> void:
 func icon(id: int,p: Vector2,c: Color) -> void:
 	match id:
 		0: # projectile with motion streaks
+			if weapon==A.KNIFE:
+				draw_arc(p+Vector2(18,15),7,0,TAU,24,c,4,true)
+				stroke(p,[Vector2(14,11),Vector2(1,-3)],c,9)
+				stroke(p,[Vector2(-9,3),Vector2(7,-13)],c,4)
+				draw_colored_polygon(PackedVector2Array([p+Vector2(-5,0),p+Vector2(-17,-6),p+Vector2(-23,-18),p+Vector2(-23,-29),p+Vector2(-16,-18),p+Vector2(3,-10)]),c)
+				return
 			var axis=Vector2(0.707,-0.707)
 			var n=axis.orthogonal()
 			var shape=PackedVector2Array()

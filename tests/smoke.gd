@@ -62,18 +62,26 @@ func run() -> void:
 		touch.touch_enabled=true
 		var press=InputEventScreenTouch.new()
 		press.index=1
-		press.position=Vector2(110,500)
+		press.position=Vector2(122,touch.size.y-122)
 		press.pressed=true
 		touch._input(press)
 		var drag=InputEventScreenDrag.new()
 		drag.index=1
-		drag.position=Vector2(170,500)
+		drag.position=press.position+Vector2(60,0)
 		drag.relative=Vector2(60,0)
 		touch._input(drag)
 		require(touch.move.x>0.5,"touch joystick")
 		press.pressed=false
 		touch._input(press)
 		require(touch.move==Vector2.ZERO,"touch release")
+		press.position=touch.size*Vector2(0.34,0.68)
+		press.pressed=true
+		touch._input(press)
+		drag.position=press.position+drag.relative
+		touch._input(drag)
+		require(touch.move_id==-1 and touch.take_look()==drag.relative,"former movement strip now turns the camera")
+		press.pressed=false
+		touch._input(press)
 		touch.move=Vector2.ONE
 		touch.firing=true
 		touch._notification(Control.NOTIFICATION_APPLICATION_FOCUS_OUT)

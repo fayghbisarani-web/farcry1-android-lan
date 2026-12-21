@@ -21,7 +21,8 @@ func start(arena) -> void:
 		body.position=route[0]+Vector3.UP*0.05
 		body.health=50
 		body.look_at(route[1]+Vector3.UP*0.05)
-		guards.append({"body":body,"route":route,"dest":1,"alert":0.0,"delay":0.0,"tag":0.0})
+		guards.append({"body":body,"route":route,"dest":1,"alert":0.0,"delay":0.0,"tag":0.0,"burst":0,"side":1.0 if i%2==0 else -1.0,
+			"footwork":0.68+0.13*i,"memory":0.0,"last":route[0],"pause":0.0})
 
 func clear() -> void:
 	for g in guards:
@@ -91,22 +92,57 @@ func update(game,player,dt: float) -> void:
 		else:
 			g.alert=maxf(0.0,g.alert-dt*0.5)
 		g.delay=maxf(0,g.delay-dt)
+		var wanted=Vector3.ZERO
+		var flat=Vector3(offset.x,0,offset.z).normalized()
+		var face=flat
+		g.memory=maxf(0,g.memory-dt)
 		if spotted:
-			b.rotation.y=atan2(-offset.x,-offset.z)
-			b.velocity=Vector3.ZERO
-			if g.alert>=1.0 and g.delay<=0.0:
-				g.delay=1.35+0.12*abs(b.peer_id)
+			g.last=player.position
+			g.memory=1.85
+			# Advance or back away, with staggered lateral steps during a burst.
+			g.footwork-=dt
+			if g.footwork<=0.0 or b.is_on_wall():
+				g.side=-g.side
+				g.footwork=1.38+0.55*sin(abs(b.peer_id)*1.7+elapsed*1.8)
+			var forward=clampf((dist-9.7)*0.175,-1.0,1.4)
+			var lateral=g.side*(0.86+0.27*sin(elapsed*3.5+b.peer_id))
+			wanted=flat*forward+flat.cross(Vector3.UP)*lateral
+			if g.alert<0.95: wanted*=0.44
+			if g.burst>0: wanted*=0.61
+			b.pitch=lerp_angle(b.pitch,atan2(offset.y+player.eye_height-1.52,maxf(0.01,dist)),minf(1.0,dt*9))
+			if g.alert>=1.0 and g.delay<=0.0 and dir.dot(-b.global_basis.z)>0.84:
 				detected=true
-				game.damage_local(9)
+				b.play_attack()
+				game.sfx.distant(b.position+Vector3.UP*1.34,0)
+				if g.burst==0:
+					g.burst=1
+					g.delay=0.165
+					game.damage_local(5,b.position)
+				else:
+					g.burst=0
+					g.delay=1.15+0.12*abs(b.peer_id)
+					game.damage_local(4,b.position)
 		else:
-			var way: Vector3=g.route[g.dest]-b.position
+			g.burst=0
+			b.pitch=move_toward(b.pitch,0.0,dt*2.0)
+			var way: Vector3=(g.last if g.memory>0 else g.route[g.dest])-b.position
 			way.y=0
-			if way.length()<0.3:
-				g.dest=1-g.dest
-			else:
-				b.rotation.y=atan2(-way.x,-way.z)
-				b.velocity=way.normalized()*1.65
-				b.move_and_slide()
+			g.pause=maxf(0,g.pause-dt)
+			if way.length()<0.36:
+				if g.memory>0: g.memory=0
+				else:
+					g.dest=1-g.dest
+					g.pause=0.45+0.16*abs(b.peer_id)
+			face=way.normalized()
+			if g.pause<=0:
+				wanted=face*(2.12 if g.memory>0 else 1.61)
+				if b.is_on_wall(): wanted+=face.cross(Vector3.UP)*g.side*1.68
+		if face.length_squared()>0.01:
+			b.rotation.y=lerp_angle(b.rotation.y,atan2(-face.x,-face.z),1.0-exp(-dt*(10.0 if spotted else 5.4)))
+		var velocity=Vector3(b.velocity.x,0,b.velocity.z).move_toward(wanted,7.0*dt)
+		velocity.y=maxf(-12.0,b.velocity.y-16*dt)
+		b.velocity=velocity
+		b.move_and_slide()
 		b.animate_stride(dt)
 		if g.alert>0.1: alert_count+=1
 	cover_time=0.0 if exposed else cover_time+dt

@@ -1,15 +1,15 @@
 extends RefCounted
 ## Names are validated on both sides. Cosmetic variants never change hitboxes.
-const NAMES=["آراس","روژ","سوران","باران"]
-const KIT=["کلاه لبه‌دار و دستمال گردن","کلاه رزمی و زره کویری","شنل و پوشش جنگلی","کلاه بره و لباس سرمه‌ای"]
-const UNIFORM=[Color("#514b38"),Color("#cba36c"),Color("#436752"),Color("#344866")]
-const ARMOR=[Color("#332e28"),Color("#675443"),Color("#2a4036"),Color("#222e40")]
-const BELT=[Color("#967342"),Color("#968163"),Color("#798351"),Color("#667682")]
-const GUARD=4
+const COUNT=8
+const UNIFORM=[Color("#244570"),Color("#b18c63"),Color("#445232"),Color("#293748"),Color("#b7c5d0"),Color("#66303c"),Color("#c4aa83"),Color("#25212c")]
+const ARMOR=[Color("#67573f"),Color("#503628"),Color("#414828"),Color("#1c2536"),Color("#a6a6a6"),Color("#4a2735"),Color("#154845"),Color("#25202e")]
+const BELT=[Color("#92764c"),Color("#875a36"),Color("#6a693f"),Color("#414653"),Color("#7f8591"),Color("#6c4030"),Color("#397573"),Color("#ae874c")]
+const CAPS=[Color("#98231d"),Color("#5a3624"),Color("#415124"),Color("#222b3a"),Color("#c2cad0"),Color("#993e22"),Color("#95825b"),Color("#22212b")]
+const GUARD=8
 const FILE="user://frontier_outfit.cfg"
 
 static func valid(id: int) -> bool:
-	return id>=0 and id<NAMES.size()
+	return id>=0 and id<COUNT
 
 static func read(path: String=FILE) -> int:
 	var cfg=ConfigFile.new()
@@ -19,7 +19,7 @@ static func read(path: String=FILE) -> int:
 	return n
 
 const DYES=[Color("#e5d7b4"),Color("#486440"),Color("#b68554"),Color("#275579"),Color("#973739"),Color("#50485b"),Color("#263334")]
-const HATS=["لبه‌دار","رزمی","هود","بره"]
+const HATS=["بِره","لبه‌دار","هود","رزمی","زمستانی","بافت","نقاب‌دار","دستار"]
 const DEFAULT_NAME="LAYEQ_8888"
 
 static func clean(txt: String) -> String:
@@ -32,16 +32,16 @@ static func clean(txt: String) -> String:
 	return name if not name.is_empty() else DEFAULT_NAME
 
 static func pack(cloth: int,hat: int,tint: int) -> int:
-	return cloth+hat*8+tint*32
+	return cloth+hat*8+tint*64
 
 static func look(id: int,style: int) -> int:
-	if style<0 or style>=224 or (style&7)>=DYES.size():
-		return pack(0,clampi(id,0,3),0)
+	if style<0 or style>=448 or (style&7)>=DYES.size():
+		return pack(0,clampi(id,0,7),0)
 	return style
 
 static func cloth(id: int,style: int) -> Color:
 	var dye=look(id,style)&7
-	return UNIFORM[id] if dye==0 else DYES[dye]
+	return UNIFORM[id%COUNT] if dye==0 else DYES[dye]
 
 static func read_details(id: int,path: String=FILE) -> Array:
 	var cfg=ConfigFile.new()

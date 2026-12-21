@@ -55,13 +55,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/VerdantFrontier-debug.apk build/VerdantFrontier_v0.7.0_Android.apk
-          sha256sum build/VerdantFrontier_v0.7.0_Android.apk
-          if gh release view v0.7.0-debug >/dev/null 2>&1; then
+          cp build/VerdantFrontier-debug.apk build/VerdantFrontier_v0.8.0_Android.apk
+          sha256sum build/VerdantFrontier_v0.8.0_Android.apk
+          if gh release view v0.8.0-debug >/dev/null 2>&1; then
             echo "Preserving the existing signed build. Bump the version before publishing again."
             exit 0
           fi
-          gh release create v0.7.0-debug build/VerdantFrontier_v0.7.0_Android.apk \
+          gh release create v0.8.0-debug build/VerdantFrontier_v0.8.0_Android.apk \
             --target "$GITHUB_SHA" --prerelease \
-            --title "Verdant Frontier 0.7.0 | Outposts" \
-            --notes "Install 0.7.0 on all devices. Guest movement prediction with host correction, compact LAN updates, names and outfits, rebuilt forest and harbor, two climbable towers and six randomized respawn sites per map. Tap the jump icon to jump. Hold it for 0.32 s to toggle crouch. Debug signing only. Phone hotspot and performance testing pending."
+            --title "Verdant Frontier 0.8.0 | Zagros Falcon" \
+            --notes "Eight editable scout outfits, original Falcon weapon skins, quick melee with the Karambit, mobile camera improvements, moving patrols, visible recoil and directional damage. Use 0.8.0 on every phone. This is a debug APK with a new test certificate. Removing the previous debug build erases local settings. Device testing pending."

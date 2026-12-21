@@ -23,6 +23,13 @@ func run() -> void:
 	for screen in ["multi","host","client","play","character"]:
 		game.menu.show_page(screen)
 		await capture(screen)
+	game.menu.zoom_model()
+	for k in range(8):
+		game.menu.choose(k)
+		await capture("scout"+str(k))
+	for k in range(5):
+		game.menu.examine()
+		await capture("falcon"+str(k))
 	game.menu.choose(2)
 	game.menu.handle.text="لایق ۸۸۸۸"
 	game.menu.pick("hat",3)
@@ -64,6 +71,13 @@ func run() -> void:
 	game.gear_action(false)
 	game.players[1].reload_time*=0.62
 	await capture("reload")
+	game.players[1].switch_time=0
+	game.gear_action(true)
+	for _frame in range(20): await physics_frame
+	await capture("knife")
+	game.shoot(game.players[1])
+	for _frame in range(8): await physics_frame
+	await capture("slash")
 	game.start_operation()
 	game.players[1].position=Vector3(0,0.05,12.5)
 	game.operation.guards[0].body.position=Vector3(0,0.05,9)
@@ -71,6 +85,9 @@ func run() -> void:
 	game.pitch=-0.16
 	game.touch.scoped=true
 	await capture("guard")
+	game.operation.guards[0].body.play_attack()
+	game.touch.warn(PI/2)
+	await capture("right_warning")
 	game.touch.reset()
 	game.operation.hurt(game.operation.guards[0].body,100)
 	game.operation.guards[0].body.elapsed_death=0.68
