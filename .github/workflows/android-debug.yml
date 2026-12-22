@@ -1,0 +1,67 @@
+name: Android debug APK
+on:
+  push:
+    branches:
+      - development/mobile-lan-v0.1
+      - main
+    paths:
+      - 'project.godot'
+      - 'recon.svg'
+      - 'export_presets.cfg'
+      - 'main.tscn'
+      - 'scripts/**'
+      - 'maps/**'
+      - 'interface/**'
+      - 'textures/**'
+      - 'tests/**'
+      - 'tooling/**'
+      - '.github/workflows/android-debug.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android-debug-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build and verify debug APK
+        run: bash tooling/build_android.sh
+      - name: Upload signed debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VerdantFrontier-Android-debug
+          path: |
+            build/VerdantFrontier-debug.apk
+            build/VerdantFrontier-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - name: Save desktop GL test frames
+        uses: actions/upload-artifact@v4
+        with:
+          name: VerdantFrontier-GL-test
+          path: build/*.png
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Publish direct-download APK
+        if: "!contains(github.event.head_commit.message, '[preview]')"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/VerdantFrontier-debug.apk build/VerdantFrontier_v0.8.0_Android.apk
+          sha256sum build/VerdantFrontier_v0.8.0_Android.apk
+          if gh release view v0.8.0-debug >/dev/null 2>&1; then
+            echo "Preserving the existing signed build. Bump the version before publishing again."
+            exit 0
+          fi
+          gh release create v0.8.0-debug build/VerdantFrontier_v0.8.0_Android.apk \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Verdant Frontier 0.8.0 | Zagros Falcon" \
+            --notes "Eight editable scout outfits, original Falcon weapon skins, quick melee with the Karambit, mobile camera improvements, moving patrols, visible recoil and directional damage. Use 0.8.0 on every phone. This is a debug APK with a new test certificate. Removing the previous debug build erases local settings. Device testing pending."
